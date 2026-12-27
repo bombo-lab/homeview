@@ -1,0 +1,10 @@
+[Unit]
+Description=homeview 수집기 30초 주기
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
