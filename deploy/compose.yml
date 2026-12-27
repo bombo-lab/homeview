@@ -1,5 +1,4 @@
 # homeview 배포 정의. CD(.github/workflows/cd.yml)가 홈서버 러너에서 deployctl로 실행한다.
-# HOMEVIEW_BIND_IP는 서버의 deployctl 환경 파일에서 읽는다.
 name: homeview
 
 services:
@@ -26,8 +25,8 @@ services:
       JAVA_TOOL_OPTIONS: "-XX:+ExitOnOutOfMemoryError"
     depends_on: [proxy]
     ports:
-      # 공개 저장소에 tailnet IP를 남기지 않는다. 서버의 환경 파일에서 값을 받는다.
-      - "${HOMEVIEW_BIND_IP:?HOMEVIEW_BIND_IP를 설정하세요}:3001:8080"
+      # 앱에는 로그인이 없다. 밖에서는 로그인을 거치는 도메인으로만 들어온다. 이 포트는 서버 안에서 점검할 때 쓴다.
+      - "127.0.0.1:3001:8080"
     volumes:
       - /var/lib/homeview:/data:ro
     networks: [internal, svc_homeview]
