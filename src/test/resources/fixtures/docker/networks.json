@@ -1,0 +1,93 @@
+[
+  {
+    "Name": "host",
+    "Driver": "host",
+    "IPAM": {
+      "Config": []
+    }
+  },
+  {
+    "Name": "none",
+    "Driver": "null",
+    "IPAM": {
+      "Config": []
+    }
+  },
+  {
+    "Name": "monitoring_monitoring",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.218.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "homeview_internal",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.220.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "svc_sample_b",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.221.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "svc_homeview",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.222.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "bridge",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.217.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "svc_sample_a",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.223.0.0/16"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "sample_public",
+    "Driver": "bridge",
+    "IPAM": {
+      "Config": [
+        {
+          "Subnet": "10.230.0.0/24"
+        }
+      ]
+    }
+  }
+]

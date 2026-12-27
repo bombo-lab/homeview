@@ -1,0 +1,497 @@
+[
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000001",
+    "Names": [
+      "/sample-db"
+    ],
+    "Image": "postgres:17-alpine",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-db",
+      "com.docker.compose.project.config_files": "/home/user/sample-db/docker-compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "127.0.0.1",
+        "PrivatePort": 5432,
+        "PublicPort": 5432,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "sample-a_postgres_data",
+        "Source": "/var/lib/docker/volumes/sample-a_postgres_data/_data",
+        "Destination": "/var/lib/postgresql/data",
+        "RW": true
+      }
+    ],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "svc_sample_a": {
+          "IPAddress": "10.223.0.2",
+          "Aliases": null
+        },
+        "svc_sample_b": {
+          "IPAddress": "10.221.0.2",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000002",
+    "Names": [
+      "/sample-worker"
+    ],
+    "Image": "sample-worker",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-a",
+      "com.docker.compose.project.config_files": "/home/user/sample-a/docker-compose.yml"
+    },
+    "Ports": [],
+    "Mounts": [],
+    "Health": {
+      "Status": "none"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "svc_sample_a": {
+          "IPAddress": "10.223.0.4",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000003",
+    "Names": [
+      "/prometheus"
+    ],
+    "Image": "prom/prometheus:latest",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "monitoring",
+      "com.docker.compose.project.config_files": "/home/user/monitoring/docker-compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 9090,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/home/user/monitoring/prometheus/prometheus.yml",
+        "Destination": "/etc/prometheus/prometheus.yml",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/home/user/monitoring/prometheus/rules",
+        "Destination": "/etc/prometheus/rules",
+        "RW": false
+      },
+      {
+        "Type": "volume",
+        "Name": "monitoring_prometheus_data",
+        "Source": "/var/lib/docker/volumes/monitoring_prometheus_data/_data",
+        "Destination": "/prometheus",
+        "RW": true
+      }
+    ],
+    "Health": {
+      "Status": "none"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "monitoring_monitoring": {
+          "IPAddress": "10.218.0.3",
+          "Aliases": null
+        },
+        "svc_homeview": {
+          "IPAddress": "10.222.0.3",
+          "Aliases": null
+        },
+        "svc_sample_a": {
+          "IPAddress": "10.223.0.3",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000004",
+    "Names": [
+      "/sample-scheduler"
+    ],
+    "Image": "sample-scheduler:0000000000000000000000000000000000000005",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-b",
+      "com.docker.compose.project.config_files": "/home/user/runner/work/SAMPLE_B/SAMPLE_B/deploy/compose.yml"
+    },
+    "Ports": [],
+    "Mounts": [],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "svc_sample_b": {
+          "IPAddress": "10.221.0.5",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000006",
+    "Names": [
+      "/sample-api"
+    ],
+    "Image": "sample-api:0000000000000000000000000000000000000005",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-b",
+      "com.docker.compose.project.config_files": "/home/user/runner/work/SAMPLE_B/SAMPLE_B/deploy/compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "127.0.0.1",
+        "PrivatePort": 8080,
+        "PublicPort": 8080,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "svc_sample_b": {
+          "IPAddress": "10.221.0.4",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000007",
+    "Names": [
+      "/homeview-app"
+    ],
+    "Image": "homeview-app:0000000000000000000000000000000000000008",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "homeview",
+      "com.docker.compose.project.config_files": "/home/user/runner/work/homeview/homeview/deploy/compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "100.64.0.10",
+        "PrivatePort": 8080,
+        "PublicPort": 3001,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/var/lib/homeview",
+        "Destination": "/data",
+        "RW": false
+      }
+    ],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "homeview_internal": {
+          "IPAddress": "10.220.0.3",
+          "Aliases": null
+        },
+        "svc_homeview": {
+          "IPAddress": "10.222.0.4",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000009",
+    "Names": [
+      "/sample-agent"
+    ],
+    "Image": "sample-agent:1.0.0",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-web",
+      "com.docker.compose.project.config_files": "/home/user/sample-web/compose.yml"
+    },
+    "Ports": [],
+    "Mounts": [],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "sample_public": {
+          "IPAddress": "10.230.0.3",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "000000000000000000000000000000000000000000000000000000000000000a",
+    "Names": [
+      "/sample-web"
+    ],
+    "Image": "sample-web:1.0.0",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "sample-web",
+      "com.docker.compose.project.config_files": "/home/user/sample-web/compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 80,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/home/user/sample-web/sample/conf.d",
+        "Destination": "/etc/sample/conf.d",
+        "RW": false
+      }
+    ],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "sample_public": {
+          "IPAddress": "10.230.0.2",
+          "Aliases": null
+        },
+        "svc_homeview": {
+          "IPAddress": "10.222.0.2",
+          "Aliases": null
+        },
+        "svc_sample_b": {
+          "IPAddress": "10.221.0.3",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "000000000000000000000000000000000000000000000000000000000000000b",
+    "Names": [
+      "/homeview-proxy"
+    ],
+    "Image": "tecnativa/docker-socket-proxy:v0.5.0",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "homeview",
+      "com.docker.compose.project.config_files": "/home/user/runner/work/homeview/homeview/deploy/compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 2375,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/var/run/docker.sock",
+        "Destination": "/var/run/docker.sock",
+        "RW": false
+      }
+    ],
+    "Health": {
+      "Status": "none"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "homeview_internal": {
+          "IPAddress": "10.220.0.2",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "000000000000000000000000000000000000000000000000000000000000000c",
+    "Names": [
+      "/grafana"
+    ],
+    "Image": "grafana/grafana:latest",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "monitoring",
+      "com.docker.compose.project.config_files": "/home/user/monitoring/docker-compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "100.64.0.10",
+        "PrivatePort": 3000,
+        "PublicPort": 3000,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/home/user/monitoring/grafana/provisioning",
+        "Destination": "/etc/grafana/provisioning",
+        "RW": false
+      },
+      {
+        "Type": "volume",
+        "Name": "monitoring_grafana_data",
+        "Source": "/var/lib/docker/volumes/monitoring_grafana_data/_data",
+        "Destination": "/var/lib/grafana",
+        "RW": true
+      }
+    ],
+    "Health": {
+      "Status": "none"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "monitoring_monitoring": {
+          "IPAddress": "10.218.0.5",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "000000000000000000000000000000000000000000000000000000000000000d",
+    "Names": [
+      "/cadvisor"
+    ],
+    "Image": "gcr.io/cadvisor/cadvisor:latest",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "monitoring",
+      "com.docker.compose.project.config_files": "/home/user/monitoring/docker-compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 8080,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/dev/disk",
+        "Destination": "/dev/disk",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/",
+        "Destination": "/rootfs",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/sys",
+        "Destination": "/sys",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/var/lib/docker",
+        "Destination": "/var/lib/docker",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/var/run",
+        "Destination": "/var/run",
+        "RW": false
+      }
+    ],
+    "Health": {
+      "Status": "healthy"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "monitoring_monitoring": {
+          "IPAddress": "10.218.0.4",
+          "Aliases": null
+        }
+      }
+    }
+  },
+  {
+    "Id": "000000000000000000000000000000000000000000000000000000000000000e",
+    "Names": [
+      "/node-exporter"
+    ],
+    "Image": "prom/node-exporter:latest",
+    "State": "running",
+    "Labels": {
+      "com.docker.compose.project": "monitoring",
+      "com.docker.compose.project.config_files": "/home/user/monitoring/docker-compose.yml"
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 9100,
+        "Type": "tcp"
+      }
+    ],
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/",
+        "Destination": "/host",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/proc",
+        "Destination": "/host/proc",
+        "RW": false
+      },
+      {
+        "Type": "bind",
+        "Source": "/sys",
+        "Destination": "/host/sys",
+        "RW": false
+      }
+    ],
+    "Health": {
+      "Status": "none"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "monitoring_monitoring": {
+          "IPAddress": "10.218.0.2",
+          "Aliases": null
+        }
+      }
+    }
+  }
+]
