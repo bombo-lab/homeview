@@ -5,12 +5,12 @@ export function PortTable({ overview, total }: { overview: Overview; total: numb
   return (
     <section>
       <h2>열린 포트 {total}개</h2>
-      <p className="hint">누가 접속할 수 있는지에 따라 묶었습니다. 공유기나 방화벽이 막는지는 이 정보로 알 수 없습니다.</p>
+      <p className="hint">서버가 어디서 온 접속을 받는지에 따라 묶었습니다. "서버 제한 없음"이어도 공유기나 방화벽이 막고 있을 수 있습니다. 막는지는 여기서 알 수 없습니다.</p>
       <div className="scroll">
         <table>
           <thead>
             <tr>
-              <th>누가 접속할 수 있나</th>
+              <th>서버가 받는 범위</th>
               <th>포트</th>
               <th>연결되는 곳</th>
               <th>주소</th>

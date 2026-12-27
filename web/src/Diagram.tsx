@@ -7,7 +7,7 @@ const ENTRY_TEXT: Record<EntryKey, { title: string; detail: string }> = {
   INTERNET: { title: '인터넷', detail: 'Cloudflare 터널 경유' },
   TAILNET: { title: 'Tailscale', detail: '연결된 기기만' },
   OTHER: { title: '특정 주소', detail: '집 네트워크 등' },
-  PUBLIC: { title: '모든 주소', detail: '0.0.0.0에 열림' },
+  PUBLIC: { title: '서버 제한 없음', detail: '공유기 차단은 알 수 없음' },
 }
 const TONES: LineTone[] = ['INTERNET', 'TAILNET', 'OTHER', 'PUBLIC']
 

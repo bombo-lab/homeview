@@ -42,6 +42,9 @@ describe('App', () => {
     expect(screen.getByText('5 / 5 실행 중')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'sample-web, 정상' })).toBeTruthy()
     expect(screen.getByText('web.example.com')).toBeTruthy()
+    expect(screen.getAllByText('서버 제한 없음')).toHaveLength(2)
+    expect(screen.getByText('공유기 차단은 알 수 없음')).toBeTruthy()
+    expect(screen.queryByText('모든 주소')).toBeNull()
   })
 
   it('컨테이너를 누르면 상세 정보를 열고 Escape로 닫는다', async () => {
