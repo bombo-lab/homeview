@@ -1,0 +1,116 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      {
+        "metric": {
+          "name": "cadvisor"
+        },
+        "value": [
+          1798335300.385,
+          "101650432"
+        ]
+      },
+      {
+        "metric": {
+          "name": "node-exporter"
+        },
+        "value": [
+          1798335300.385,
+          "11591680"
+        ]
+      },
+      {
+        "metric": {
+          "name": "grafana"
+        },
+        "value": [
+          1798335300.385,
+          "136077312"
+        ]
+      },
+      {
+        "metric": {
+          "name": "homeview-proxy"
+        },
+        "value": [
+          1798335300.385,
+          "19468288"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-web"
+        },
+        "value": [
+          1798335300.385,
+          "5386240"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-agent"
+        },
+        "value": [
+          1798335300.385,
+          "18182144"
+        ]
+      },
+      {
+        "metric": {
+          "name": "homeview-app"
+        },
+        "value": [
+          1798335300.385,
+          "170582016"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-scheduler"
+        },
+        "value": [
+          1798335300.385,
+          "154095616"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-api"
+        },
+        "value": [
+          1798335300.385,
+          "164319232"
+        ]
+      },
+      {
+        "metric": {
+          "name": "prometheus"
+        },
+        "value": [
+          1798335300.385,
+          "128184320"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-worker"
+        },
+        "value": [
+          1798335300.385,
+          "31506432"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-db"
+        },
+        "value": [
+          1798335300.385,
+          "57131008"
+        ]
+      }
+    ]
+  }
+}
