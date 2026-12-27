@@ -94,13 +94,12 @@ figcaption b{color:var(--fg);font-weight:600}
 <header class="doc">
   <span class="docid">SPEC-HV-001 · STE100 원칙 적용</span>
   <h1>Homeview 설계</h1>
-  <p>앱은 홈서버의 상태와 연결된 인프라를 그래프로 보여준다. 앱은 보기 전용이다.</p>
+  <p>앱은 홈서버의 구성과 연결을 개괄도 한 장으로 보여준다. 앱은 보기 전용이다.</p>
   <div class="meta">
     <span>작성일 <b>2026-10-22</b></span>
     <span>상태 <b>승인됨 (2026-10-27)</b></span>
     <span>대상 <b>bombo-server · &lt;TAILNET_IP&gt;</b></span>
-    <span>레이아웃 <a href="https://claude.ai/artifact/Ve7YcaVgX3SdXzPt6w4CJx">시안 A 채택</a></span>
-    <span>그래프 비주얼 <b>004_WORKSPACE DomainGraph</b> 참고</span>
+    <span>개정 <b>2026-12-27</b> 네트워크 개괄도, 도메인 경로</span>
   </div>
 </header>
 
@@ -138,7 +137,7 @@ figcaption b{color:var(--fg);font-weight:600}
 <section id="s1">
   <h2><span class="no">1</span>목적과 범위</h2>
   <h3>1.1 목적</h3>
-  <p>앱은 홈서버의 상태를 그래프로 보여준다. 앱은 홈서버에 연결된 인프라도 보여준다. 앱은 보기 전용이다.</p>
+  <p>앱은 홈서버의 구성과 연결을 개괄도 한 장으로 보여준다. 앱은 홈서버에 연결된 인프라도 보여준다. 앱은 보기 전용이다.</p>
   <h3>1.2 범위에 포함</h3>
   <ol>
     <li>Docker 토폴로지: compose 프로젝트, 컨테이너, 네트워크, 볼륨, 포트와 그 관계.</li>
@@ -146,6 +145,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <li>메트릭: 컨테이너와 호스트의 CPU, 메모리, 디스크 현재 값.</li>
     <li>호스트 서비스: 실행 중인 systemd 서비스.</li>
     <li>리스닝 포트: 주소, 소유 프로세스, 노출 범위.</li>
+    <li>도메인 경로: Nginx가 도메인 요청을 넘기는 컨테이너.</li>
   </ol>
   <h3>1.3 범위에서 제외</h3>
   <ol>
@@ -184,7 +184,7 @@ figcaption b{color:var(--fg);font-weight:600}
   <h2><span class="no">3</span>구성 요소</h2>
   <div class="tbl"><table>
     <tr><th>단위</th><th>책임</th><th>입력</th><th>출력</th></tr>
-    <tr><td><code>homeview-collect.sh</code></td><td>호스트 정보를 수집한다.</td><td><code>ss -tlnpH</code>, <code>systemctl list-units --type=service --state=running</code></td><td>호스트 파일</td></tr>
+    <tr><td><code>homeview-collect.sh</code></td><td>호스트 정보를 수집한다.</td><td><code>ss -tlnpH</code>, <code>systemctl list-units --type=service --state=running</code>, <code>docker ps</code>, <code>docker exec &lt;Nginx 컨테이너&gt; nginx -T</code></td><td>호스트 파일</td></tr>
     <tr><td><code>homeview-collector.{service,timer}</code></td><td>30초마다 스크립트를 실행한다.</td><td>—</td><td>—</td></tr>
     <tr><td><code>DockerSource</code></td><td>프록시에서 Docker 정보를 읽는다.</td><td><code>GET /containers/json?all=1</code>, <code>/networks</code>, <code>/containers/{id}/json</code> (<code>State.StartedAt</code>만 사용)</td><td><code>DockerSnapshot</code> 또는 실패</td></tr>
     <tr><td><code>MetricsSource</code></td><td>Prometheus에서 현재 메트릭을 읽는다.</td><td>PromQL instant query</td><td><code>MetricsSnapshot</code> 또는 실패</td></tr>
@@ -192,7 +192,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><code>TopologyAssembler</code></td><td>세 스냅샷을 토폴로지 하나로 합친다. 순수 함수이다.</td><td>스냅샷 세 개, 출처 상태 세 개</td><td><code>Topology</code></td></tr>
     <tr><td><code>TopologyService</code></td><td>세 출처를 병렬로 조회한다. 결과를 5초 동안 캐시한다.</td><td>출처 세 개</td><td><code>Topology</code></td></tr>
     <tr><td><code>TopologyController</code></td><td><code>GET /api/topology</code>를 제공한다.</td><td>—</td><td>JSON</td></tr>
-    <tr><td>화면</td><td>그래프, 상세 패널, 위쪽 바를 그린다.</td><td><code>/api/topology</code></td><td>화면</td></tr>
+    <tr><td>화면</td><td>개괄도, 표, 상세 패널을 그린다.</td><td><code>/api/topology</code></td><td>화면</td></tr>
   </table></div>
   <h3>3.1 호스트 파일 형식</h3>
 <pre><code>{
@@ -202,9 +202,21 @@ figcaption b{color:var(--fg);font-weight:600}
     { "proto": "tcp", "address": "0.0.0.0", "port": 22, "process": "sshd", "pid": 1234, "unit": "ssh.service" }
   ],
   "services": [
-    { "unit": "tailscaled.service", "active": "active", "sub": "running" }
+    { "unit": "tailscaled.service", "active": "active", "sub": "running", "description": "Tailscale node agent" }
+  ],
+  "routes": [
+    { "domain": "web.example.com", "upstream": "sample-web:8080", "proxy": "sample-nginx" }
   ]
 }</code></pre>
+  <p><code>routes</code>의 규칙:</p>
+  <ol>
+    <li>수집기는 이미지 이름이 <code>nginx</code>인 실행 중 컨테이너마다 <code>nginx -T</code>를 실행한다.</li>
+    <li>수집기는 <code>server</code> 블록의 <code>server_name</code>과 <code>proxy_pass</code>만 쓴다. 설정 원문은 파일에 쓰지 않는다.</li>
+    <li><code>proxy_pass</code>의 대상이 <code>set</code> 변수나 <code>upstream</code> 이름이면, 수집기는 실제 값으로 바꾼다. <code>upstream</code>에 서버가 여러 개이면 첫째 서버만 쓴다.</li>
+    <li><code>server_name</code>이 <code>_</code>이거나 정규식이면 건너뛴다.</li>
+    <li>Docker가 응답하지 않으면 <code>routes</code>는 빈 배열이다. 다른 항목은 계속 쓴다.</li>
+    <li>앱은 <code>routes</code>와 <code>description</code>이 없는 이전 형식의 파일도 읽는다.</li>
+  </ol>
   <h3>3.2 PromQL</h3>
   <div class="tbl"><table>
     <tr><th>값</th><th>쿼리</th></tr>
@@ -229,8 +241,9 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><code>CONTAINER</code></td><td><code>container:&lt;name&gt;</code></td><td>Docker, cAdvisor</td><td>이미지, 상태, health, 가동 시간, CPU %, 메모리, 메모리 제한</td></tr>
     <tr><td><code>NETWORK</code></td><td><code>network:&lt;name&gt;</code></td><td>Docker</td><td>드라이버, 서브넷</td></tr>
     <tr><td><code>VOLUME</code></td><td><code>volume:&lt;name&gt;</code> 또는 <code>bind:&lt;host path&gt;</code></td><td>Docker</td><td>named 또는 bind</td></tr>
-    <tr><td><code>HOST_SERVICE</code></td><td><code>service:&lt;unit&gt;</code></td><td>호스트 파일</td><td>active 값, sub 값</td></tr>
+    <tr><td><code>HOST_SERVICE</code></td><td><code>service:&lt;unit&gt;</code></td><td>호스트 파일</td><td>active 값, sub 값, 설명</td></tr>
     <tr><td><code>LISTEN_PORT</code></td><td><code>port:&lt;proto&gt;:&lt;address&gt;:&lt;port&gt;</code></td><td>호스트 파일</td><td>소유 프로세스, 노출 범위</td></tr>
+    <tr><td><code>DOMAIN</code></td><td><code>domain:&lt;domain&gt;</code></td><td>호스트 파일</td><td>proxy 컨테이너 이름, upstream</td></tr>
   </table></div>
   <ol>
     <li><code>CONTAINER</code> 노드의 <code>parent</code>는 소속 compose 노드이다. 소속이 없으면 <code>parent</code>는 null이다.</li>
@@ -247,6 +260,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><code>MOUNT</code></td><td>CONTAINER → VOLUME</td><td>컨테이너 경로, 읽기 전용 여부</td></tr>
     <tr><td><code>PORT_MAPPING</code></td><td>LISTEN_PORT → CONTAINER</td><td>컨테이너 포트, 노출 범위</td></tr>
     <tr><td><code>PORT_OWNER</code></td><td>LISTEN_PORT → HOST_SERVICE</td><td>—</td></tr>
+    <tr><td><code>DOMAIN_ROUTE</code></td><td>DOMAIN → CONTAINER</td><td>upstream, proxy</td></tr>
   </table></div>
   <h3>4.3 노출 범위</h3>
   <div class="tbl"><table>
@@ -265,7 +279,9 @@ figcaption b{color:var(--fg);font-weight:600}
     <li>소유 프로세스를 모르면, 앱은 <code>owner</code>를 <code>"UNKNOWN"</code>으로 설정한다. 화면은 "미확인"을 표시한다.</li>
     <li>앱은 두 끝 노드가 모두 있을 때만 엣지를 만든다.</li>
   </ol>
-  <h3>4.5 응답 예시</h3>
+  <h3>4.5 도메인 연결 규칙</h3>
+  <p>앱은 upstream의 호스트 부분을 컨테이너 이름, 네트워크 alias와 비교한다. 같으면 앱은 <code>DOMAIN_ROUTE</code> 엣지를 만든다. 같은 컨테이너가 없으면 <code>DOMAIN</code> 노드만 만든다.</p>
+  <h3>4.6 응답 예시</h3>
 <pre><code>{
   "generatedAt": "2026-10-22T10:00:05+09:00",
   "sources": {
@@ -289,118 +305,60 @@ figcaption b{color:var(--fg);font-weight:600}
 
 <!-- 5 -->
 <section id="s5">
-  <h2><span class="no">5</span>화면 (시안 A: 그래프 중심)</h2>
-  <h3>5.1 위쪽 바</h3>
-  <p>위쪽 바는 다음 항목을 표시한다.</p>
+  <h2><span class="no">5</span>화면 (네트워크 개괄도)</h2>
+  <p>2026-12-27에 시안 A(종류별 카드 그래프)를 이 절의 개괄도로 바꿨다. 목적은 서버의 연결 구조를 한눈에 보는 것이다. 읽는 사람은 리눅스를 조금 아는 서버 개발자이다.</p>
+  <h3>5.1 화면 구성</h3>
+  <p>화면은 한 장이다. 줌과 이동 기능은 없다. 화면은 위에서 아래로 다음 항목을 표시한다.</p>
   <ol>
-    <li>호스트 이름과 가동 시간.</li>
-    <li>호스트 CPU, 메모리, 디스크 사용률.</li>
-    <li>출처 상태 배지 세 개.</li>
+    <li>요약: 호스트 이름, CPU, 메모리, 디스크, 가동 시간, 실행 중인 컨테이너 수, 확인이 필요한 컨테이너, 출처 상태 배지 세 개.</li>
     <li>마지막 갱신 시각("n초 전")과 새로고침 버튼.</li>
-    <li>필터 세 개: 노출 범위, 볼륨 표시, 호스트 서비스 표시.</li>
+    <li>개괄도 (5.2, 5.3).</li>
+    <li>열린 포트 표. 노출 범위가 넓은 순서이다. 같은 포트의 IPv4와 IPv6는 한 줄로 합친다.</li>
+    <li>망 표. 망마다 들어 있는 컨테이너를 표시한다.</li>
+    <li>저장 위치 표와 호스트 서비스 표. 두 표는 접혀 있다.</li>
   </ol>
-  <h3>5.2 그래프 비주얼</h3>
-  <p>참고 화면은 <code>~/Documents/004_WORKSPACE/site</code>의 DomainGraph(<code>src/pages/DomainGraph.tsx</code>)이다.</p>
-  <figure>
-    <figcaption><b>미리보기</b> grafana 선택 상태. 연결된 엣지는 진하고, 나머지는 흐리다.</figcaption>
-    <div class="fig"><svg viewBox="-60 -40 1032 800" role="img" aria-label="그래프 미리보기. 위에서 아래로 PORTS, monitoring, NETWORKS, VOLUMES 섹션이 쌓여 있다. grafana 카드가 선택되어 파란 테두리를 가진다. grafana에 연결된 포트 매핑, 네트워크 연결, 마운트 엣지는 진하고, 나머지 엣지는 흐리다." style="display:block;width:100%;min-width:680px;height:auto;font-family:system-ui,sans-serif"><defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#1a1a1e"/></pattern></defs><rect x="-60" y="-40" width="1032" height="800" fill="#0a0a0b"/><rect x="-60" y="-40" width="1032" height="800" fill="url(#dots)"/><rect x="112" y="0" width="688" height="144" rx="12" fill="none" stroke="#a1a1aa" stroke-opacity=".15"/><text x="128" y="22" fill="#a1a1aa" font-size="11" font-weight="600" letter-spacing=".5">PORTS</text><text x="784" y="22" fill="#a1a1aa" fill-opacity=".4" font-size="11" text-anchor="end">3</text><rect x="0" y="184" width="912" height="144" rx="12" fill="none" stroke="#3182f6" stroke-opacity=".15"/><text x="16" y="206" fill="#3182f6" font-size="11" font-weight="600" letter-spacing=".5">MONITORING</text><text x="896" y="206" fill="#3182f6" fill-opacity=".4" font-size="11" text-anchor="end">4</text><rect x="336" y="368" width="240" height="144" rx="12" fill="none" stroke="#22d3ee" stroke-opacity=".15"/><text x="352" y="390" fill="#22d3ee" font-size="11" font-weight="600" letter-spacing=".5">NETWORKS</text><text x="560" y="390" fill="#22d3ee" fill-opacity=".4" font-size="11" text-anchor="end">1</text><rect x="224" y="552" width="464" height="144" rx="12" fill="none" stroke="#34d399" stroke-opacity=".15"/><text x="240" y="574" fill="#34d399" font-size="11" font-weight="600" letter-spacing=".5">VOLUMES</text><text x="672" y="574" fill="#34d399" fill-opacity=".4" font-size="11" text-anchor="end">2</text><path d="M344,272 C344,364 456,364 456,456" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-opacity="0.105"/><path d="M568,272 C568,364 456,364 456,456" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-opacity="0.105"/><path d="M792,272 C792,364 456,364 456,456" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-opacity="0.105"/><path d="M344,272 C344,456 568,456 568,640" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.105"/><path d="M120,272 C120,364 456,364 456,456" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-opacity="0.875"/><path d="M120,272 C120,456 344,456 344,640" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.875"/><path d="M456,88 C456,180 120,180 120,272" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-opacity="0.875"/><rect x="132" y="52" width="200" height="72" rx="10" fill="#141416" stroke="#f87171" stroke-width="1"/><text x="148" y="82" fill="#e4e4e7" font-size="13" font-weight="600">:22</text><text x="148" y="102" fill="#71717a" font-size="11">0.0.0.0 · PUBLIC</text><rect x="356" y="52" width="200" height="72" rx="10" fill="#141416" stroke="#60a5fa" stroke-width="1"/><text x="372" y="82" fill="#e4e4e7" font-size="13" font-weight="600">:3000</text><text x="372" y="102" fill="#71717a" font-size="11">&lt;TAILNET_IP&gt; · TAILNET</text><rect x="580" y="52" width="200" height="72" rx="10" fill="#141416" stroke="#c084fc" stroke-width="1"/><text x="596" y="82" fill="#e4e4e7" font-size="13" font-weight="600">:53</text><text x="596" y="102" fill="#71717a" font-size="11">127.0.0.53%lo · LOCALHOST</text><rect x="18" y="234" width="204" height="76" rx="12" fill="none" stroke="#3182f6" stroke-opacity=".25" stroke-width="4"/><rect x="20" y="236" width="200" height="72" rx="10" fill="#141416" stroke="#3182f6" stroke-width="1"/><text x="36" y="266" fill="#e4e4e7" font-size="13" font-weight="600">grafana</text><text x="36" y="286" font-size="11"><tspan fill="#34d399">●</tspan><tspan fill="#71717a"> 0.4% · 120MB</tspan></text><rect x="244" y="236" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="260" y="266" fill="#e4e4e7" font-size="13" font-weight="600">prometheus</text><text x="260" y="286" font-size="11"><tspan fill="#34d399">●</tspan><tspan fill="#71717a"> 1.2% · 310MB</tspan></text><rect x="468" y="236" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="484" y="266" fill="#e4e4e7" font-size="13" font-weight="600">cadvisor</text><text x="484" y="286" font-size="11"><tspan fill="#facc15">●</tspan><tspan fill="#71717a"> 2.8% · 85MB</tspan></text><rect x="692" y="236" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="708" y="266" fill="#e4e4e7" font-size="13" font-weight="600">node-exporter</text><text x="708" y="286" font-size="11"><tspan fill="#34d399">●</tspan><tspan fill="#71717a"> 0.1% · 18MB</tspan></text><rect x="356" y="420" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="372" y="450" fill="#e4e4e7" font-size="13" font-weight="600">monitoring_monitoring</text><text x="372" y="470" fill="#71717a" font-size="11">bridge</text><rect x="244" y="604" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="260" y="634" fill="#e4e4e7" font-size="13" font-weight="600">grafana-data</text><text x="260" y="654" fill="#71717a" font-size="11">named</text><rect x="468" y="604" width="200" height="72" rx="10" fill="#141416" stroke="#232328" stroke-width="1"/><text x="484" y="634" fill="#e4e4e7" font-size="13" font-weight="600">prometheus-data</text><text x="484" y="654" fill="#71717a" font-size="11">named</text><rect x="924" y="-24" width="32" height="32" rx="6" fill="#141416" stroke="#232328"/><text x="940" y="-4" fill="#71717a" font-size="14" text-anchor="middle">+</text><rect x="924" y="12" width="32" height="32" rx="6" fill="#141416" stroke="#232328"/><text x="940" y="32" fill="#71717a" font-size="14" text-anchor="middle">−</text><rect x="924" y="48" width="32" height="32" rx="6" fill="#141416" stroke="#232328"/><text x="940" y="68" fill="#71717a" font-size="10" text-anchor="middle">Fit</text><rect x="-44" y="716" width="560" height="30" rx="6" fill="#141416" stroke="#232328"/><line x1="-30" y1="731" x2="-10" y2="731" stroke="#22d3ee" stroke-width="2"/><text x="-4" y="735" fill="#71717a" font-size="11">NETWORK_ATTACH</text><line x1="112" y1="731" x2="132" y2="731" stroke="#34d399" stroke-width="2"/><text x="138" y="735" fill="#71717a" font-size="11">MOUNT</text><line x1="191" y1="731" x2="211" y2="731" stroke="#60a5fa" stroke-width="2"/><text x="217" y="735" fill="#71717a" font-size="11">PORT_MAPPING</text><line x1="319" y1="731" x2="339" y2="731" stroke="#facc15" stroke-width="2" stroke-dasharray="3 3"/><text x="345" y="735" fill="#71717a" font-size="11">PORT_OWNER</text></svg></div>
-  </figure>
+  <p>노출 범위는 뜻으로 표시한다.</p>
+<div class="tbl"><table>
+    <tr><th>노출 범위</th><th>화면 표시</th></tr>
+    <tr><td><code>PUBLIC</code></td><td>모든 주소</td></tr>
+    <tr><td><code>OTHER</code></td><td>특정 주소</td></tr>
+    <tr><td><code>TAILNET</code></td><td>Tailscale 기기</td></tr>
+    <tr><td><code>LOCALHOST</code></td><td>서버 안에서만</td></tr>
+    <tr><td><code>INTERNAL</code></td><td>컨테이너끼리만</td></tr>
+  </table></div>
+  <h3>5.2 개괄도의 구역</h3>
+  <p>개괄도는 왼쪽이 바깥이고 오른쪽이 안쪽이다. 화면은 데이터로 구역을 판정한다. 서비스 이름을 코드에 쓰지 않는다.</p>
+<div class="tbl"><table>
+    <tr><th>구역</th><th>판정 기준</th></tr>
+    <tr><td>들어오는 길</td><td>인터넷은 <code>cloudflared</code> 이미지의 컨테이너가 있을 때 표시한다. 나머지는 <code>TAILNET</code>, <code>OTHER</code>, <code>PUBLIC</code> 포트가 있을 때 표시한다.</td></tr>
+    <tr><td>앞단 (DMZ)</td><td><code>cloudflared</code> 이미지의 컨테이너 또는 <code>DOMAIN</code>의 <code>proxy</code> 컨테이너를 포함하는 compose 프로젝트.</td></tr>
+    <tr><td>공용</td><td>앞단이 아닌 다른 프로젝트와 만나는 망이 2개 이상인 컨테이너를 포함하는 프로젝트.</td></tr>
+    <tr><td>서비스</td><td>나머지 프로젝트. 소속이 없는 컨테이너는 혼자 상자 하나가 된다.</td></tr>
+    <tr><td>서버 자체</td><td>컨테이너가 아닌 프로그램이 연 포트의 대상.</td></tr>
+  </table></div>
+  <p>선은 두 종류이다.</p>
   <ol>
-    <li>화면은 SVG로 그래프를 직접 그린다. 그래프 라이브러리는 사용하지 않는다.</li>
-    <li>배경색은 <code>#0a0a0b</code>이다. 화면은 배경에 24px 간격의 점 격자를 그린다.</li>
-    <li>노드는 카드이다. 카드 크기는 200×72px이다. 모서리 반경은 10px이다.</li>
-    <li>카드 배경색은 <code>#141416</code>이다. 카드 테두리색은 <code>#232328</code>이다.</li>
-    <li>카드의 첫째 줄은 노드 이름이다. 첫째 줄은 13px 굵은 글자이다.</li>
-    <li>카드의 둘째 줄은 노드 요약이다. 둘째 줄은 11px 흐린 글자(<code>#71717a</code>)이다. 요약 내용은 아래 표를 따른다.</li>
-    <li>글자가 카드보다 길면, 화면은 글자를 말줄임표로 자른다.</li>
+    <li>실선 화살표는 들어오는 요청이다. 색은 들어오는 길을 뜻한다. 화면은 Tailscale 자체 포트를 그리지 않고 포트 표에만 표시한다.</li>
+    <li>점선은 서비스 컨테이너와 공용 컨테이너가 같은 망에 있다는 뜻이다. 앞단과 공용 사이의 관계는 망 표에서 확인한다.</li>
   </ol>
-<div class="tbl"><table>
-    <tr><th>노드 kind</th><th>둘째 줄</th></tr>
-    <tr><td><code>HOST</code></td><td>가동 시간</td></tr>
-    <tr><td><code>HOST_SERVICE</code></td><td><code>sub</code> 값</td></tr>
-    <tr><td><code>LISTEN_PORT</code></td><td>주소와 노출 범위. 예: <code>&lt;TAILNET_IP&gt; · TAILNET</code></td></tr>
-    <tr><td><code>CONTAINER</code></td><td>상태 점, CPU %, 메모리. 예: <code>● 0.4% · 120MB</code></td></tr>
-    <tr><td><code>NETWORK</code></td><td>드라이버</td></tr>
-    <tr><td><code>VOLUME</code></td><td><code>named</code> 또는 bind 경로</td></tr>
-  </table></div>
-  <p>컨테이너 상태 점의 색:</p>
-<div class="tbl"><table>
-    <tr><th>상태</th><th>색</th></tr>
-    <tr><td><code>RUNNING</code>, health가 <code>healthy</code> 또는 null</td><td>초록 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#34d399;margin-right:6px;vertical-align:-1px"></i><code>#34d399</code></td></tr>
-    <tr><td>health가 <code>starting</code></td><td>노랑 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#facc15;margin-right:6px;vertical-align:-1px"></i><code>#facc15</code></td></tr>
-    <tr><td>health가 <code>unhealthy</code></td><td>빨강 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f87171;margin-right:6px;vertical-align:-1px"></i><code>#f87171</code></td></tr>
-    <tr><td><code>RUNNING</code> 이외의 상태</td><td>회색 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#71717a;margin-right:6px;vertical-align:-1px"></i><code>#71717a</code></td></tr>
-  </table></div>
-  <p>포트 카드의 테두리는 노출 범위 색이다 (4.3 참조). 노출 범위 색의 값:</p>
-<div class="tbl"><table>
-    <tr><th>노출 범위</th><th>색</th></tr>
-    <tr><td><code>PUBLIC</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f87171;margin-right:6px;vertical-align:-1px"></i><code>#f87171</code></td></tr>
-    <tr><td><code>TAILNET</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#60a5fa;margin-right:6px;vertical-align:-1px"></i><code>#60a5fa</code></td></tr>
-    <tr><td><code>LOCALHOST</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#c084fc;margin-right:6px;vertical-align:-1px"></i><code>#c084fc</code></td></tr>
-    <tr><td><code>INTERNAL</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#a1a1aa;margin-right:6px;vertical-align:-1px"></i><code>#a1a1aa</code></td></tr>
-    <tr><td><code>OTHER</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fb923c;margin-right:6px;vertical-align:-1px"></i><code>#fb923c</code></td></tr>
-  </table></div>
-  <p>엣지는 3차 베지어 곡선이다. 곡선의 두 제어점은 시작점과 끝점의 중간 높이에 있다. 시작점과 끝점의 가로 거리가 50px보다 작으면, 화면은 제어점을 가로로 60px 벌린다.</p>
-<div class="tbl"><table>
-    <tr><th>엣지 kind</th><th>색</th><th>선 모양</th><th>기본 불투명도</th></tr>
-    <tr><td><code>NETWORK_ATTACH</code></td><td>청록 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#22d3ee;margin-right:6px;vertical-align:-1px"></i><code>#22d3ee</code></td><td>실선</td><td>0.35</td></tr>
-    <tr><td><code>MOUNT</code></td><td>초록 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#34d399;margin-right:6px;vertical-align:-1px"></i><code>#34d399</code></td><td>실선. 읽기 전용이면 점선 <code>6 4</code>.</td><td>0.35</td></tr>
-    <tr><td><code>PORT_MAPPING</code></td><td>노출 범위 색</td><td>실선</td><td>0.35</td></tr>
-    <tr><td><code>PORT_OWNER</code></td><td>노랑 <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#facc15;margin-right:6px;vertical-align:-1px"></i><code>#facc15</code></td><td>점선 <code>3 3</code></td><td>0.25</td></tr>
-  </table></div>
-  <p>엣지 선 두께는 1.5px이다.</p>
   <h3>5.3 배치</h3>
   <ol>
-    <li>화면은 노드를 섹션별 격자로 배치한다. 배치 라이브러리는 사용하지 않는다.</li>
-    <li>섹션 하나는 노드 kind 하나 또는 compose 프로젝트 하나를 담는다.</li>
-    <li>화면은 섹션을 위에서 아래로 다음 순서로 쌓는다: <code>HOST</code>, <code>HOST_SERVICE</code>, <code>LISTEN_PORT</code>, compose 프로젝트(이름 순서, 소속 컨테이너를 담음), 소속 없는 컨테이너(<code>parent</code>가 null), <code>NETWORK</code>, <code>VOLUME</code>.</li>
-    <li>섹션 하나는 최대 4열이다. 노드가 4개를 넘으면, 화면은 다음 줄에 배치한다.</li>
-    <li>카드 간격은 가로 24px, 세로 20px이다. 섹션 안쪽 여백은 20px이다. 섹션 사이 간격은 40px이다.</li>
-    <li>화면은 모든 섹션을 가장 넓은 섹션 기준으로 가운데 정렬한다.</li>
-    <li>섹션 안에서 화면은 노드를 id 순서로 정렬한다. 그래서 같은 데이터는 항상 같은 위치에 그려진다.</li>
-    <li>노드가 없는 섹션은 그리지 않는다. 필터(5.1)로 숨긴 노드도 섹션에서 뺀다.</li>
-    <li>사용자는 노드를 드래그할 수 없다. 화면은 노드 위치를 저장하지 않는다.</li>
+    <li>화면은 SVG로 직접 그린다. 그래프 라이브러리와 배치 라이브러리는 사용하지 않는다.</li>
+    <li>좌표 계산은 순수 함수 <code>layoutDiagram</code>이 한다. 같은 데이터는 항상 같은 그림이 된다.</li>
+    <li>상자는 compose 프로젝트 하나이다. 상자는 이름, 도메인, 컨테이너 카드를 담는다. 상자는 이름 순서로 쌓는다.</li>
+    <li>선은 가로와 세로로만 간다. 선은 상자를 지나가지 않는다. 선마다 통로의 다른 칸을 쓴다.</li>
+    <li>컨테이너 카드는 이름, 상태, CPU, 메모리를 표시한다. 상태는 색과 글자로 함께 표시한다.</li>
+    <li>화면은 시스템의 밝은 테마와 어두운 테마를 따른다.</li>
+    <li>화면 폭이 좁으면 개괄도만 가로로 스크롤한다.</li>
   </ol>
-  <p>섹션 박스:</p>
+  <h3>5.4 상세 패널</h3>
   <ol>
-    <li>섹션 박스는 채우기가 없다. 테두리는 1px이고 불투명도는 0.15이다. 모서리 반경은 12px이다.</li>
-    <li>섹션 박스의 왼쪽 위에 섹션 라벨을 쓴다. 라벨은 11px 굵은 대문자이다.</li>
-    <li>섹션 박스의 오른쪽 위에 노드 개수를 쓴다. 개수의 불투명도는 0.4이다.</li>
-    <li>테두리, 라벨, 개수는 섹션 색을 쓴다.</li>
-  </ol>
-<div class="tbl"><table>
-    <tr><th>섹션</th><th>라벨</th><th>섹션 색</th></tr>
-    <tr><td><code>HOST</code></td><td><code>HOST</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e4e4e7;margin-right:6px;vertical-align:-1px"></i><code>#e4e4e7</code></td></tr>
-    <tr><td><code>HOST_SERVICE</code></td><td><code>HOST SERVICES</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#facc15;margin-right:6px;vertical-align:-1px"></i><code>#facc15</code></td></tr>
-    <tr><td><code>LISTEN_PORT</code></td><td><code>PORTS</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#a1a1aa;margin-right:6px;vertical-align:-1px"></i><code>#a1a1aa</code></td></tr>
-    <tr><td>compose 프로젝트</td><td>프로젝트 이름</td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#3182f6;margin-right:6px;vertical-align:-1px"></i><code>#3182f6</code></td></tr>
-    <tr><td>소속 없는 컨테이너</td><td><code>STANDALONE</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#71717a;margin-right:6px;vertical-align:-1px"></i><code>#71717a</code></td></tr>
-    <tr><td><code>NETWORK</code></td><td><code>NETWORKS</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#22d3ee;margin-right:6px;vertical-align:-1px"></i><code>#22d3ee</code></td></tr>
-    <tr><td><code>VOLUME</code></td><td><code>VOLUMES</code></td><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#34d399;margin-right:6px;vertical-align:-1px"></i><code>#34d399</code></td></tr>
-  </table></div>
-  <h3>5.4 상호작용</h3>
-  <ol>
-    <li>사용자는 배경을 드래그해서 그래프를 이동한다. 포인터가 3px보다 많이 움직이면, 화면은 그 동작을 드래그로 판정한다.</li>
-    <li>사용자는 마우스 휠로 줌한다. 줌 중심은 포인터 위치이다. 줌 범위는 0.1배에서 3배이다.</li>
-    <li>터치 기기에서 사용자는 한 손가락으로 이동한다. 사용자는 두 손가락으로 줌한다.</li>
-    <li>화면은 오른쪽 위에 버튼 세 개를 표시한다: <code>+</code>, <code>−</code>, <code>Fit</code>. <code>+</code>는 1.2배 확대한다. <code>−</code>는 1.2배 축소한다.</li>
-    <li><code>Fit</code>은 그래프 전체가 보이도록 줌과 위치를 맞춘다. 여백은 60px이다. 최대 배율은 1.5배이다.</li>
-    <li>화면은 그래프를 처음 그릴 때 <code>Fit</code>을 한 번 실행한다.</li>
-    <li>데이터가 갱신되면, 화면은 현재 줌과 위치를 유지한다.</li>
-    <li>화면은 왼쪽 아래에 엣지 범례를 표시한다. 범례는 엣지 kind별 선 샘플과 이름을 보여준다.</li>
-    <li>사용자가 노드를 선택하면, 화면은 선택된 카드의 테두리를 <code>#3182f6</code>으로 바꾼다.</li>
-    <li>노드가 선택되면, 그 노드에 연결된 엣지의 불투명도는 기본값의 2.5배이다. 나머지 엣지의 불투명도는 기본값의 0.3배이다.</li>
-    <li>사용자가 배경을 클릭하면, 화면은 선택을 해제한다. 드래그는 선택을 해제하지 않는다.</li>
-    <li>데이터가 갱신되어도 선택된 노드가 남아 있으면, 화면은 선택을 유지한다.</li>
-  </ol>
-  <h3>5.5 상세 패널</h3>
-  <ol>
-    <li>사용자가 노드를 선택하면, 오른쪽 패널이 그 노드의 속성을 표시한다. 패널 폭은 320px이다.</li>
-    <li>패널의 맨 위에는 노드 kind와 노드 이름이 있다. kind는 섹션 색으로 표시한다.</li>
-    <li>패널은 그 노드에 연결된 엣지도 표시한다. 엣지 한 줄은 엣지 kind 배지와 상대 노드 이름이다.</li>
-    <li>사용자가 엣지 줄을 클릭하면, 화면은 상대 노드를 선택한다.</li>
-    <li>컨테이너 노드와 호스트 노드의 패널에는 Grafana 링크(<code>http://&lt;TAILNET_IP&gt;:3000</code>)가 있다.</li>
-    <li>화면 폭이 640px 이하이면, 패널은 화면 아래에서 올라오는 시트로 바뀐다.</li>
+    <li>사용자가 컨테이너를 누르면, 오른쪽 패널이 상세 정보를 표시한다. 키보드의 Enter와 Space도 같은 동작을 한다.</li>
+    <li>패널은 상태, 시작 시각, CPU, 메모리, 이미지, compose 파일, 도메인, 망과 IP, 포트, 저장 위치를 표시한다.</li>
+    <li>패널에는 Grafana 링크가 있다. 화면은 Grafana 컨테이너에 연결된 <code>TAILNET</code> 포트에서 주소를 만든다. 그런 포트가 없으면 링크를 표시하지 않는다.</li>
+    <li>"닫기" 버튼과 Escape 키는 패널을 닫는다.</li>
+    <li>데이터가 갱신되어도 컨테이너가 남아 있으면, 화면은 선택을 유지한다.</li>
+    <li>화면 폭이 640px 이하이면, 패널은 화면 아래쪽에 붙는다.</li>
   </ol>
 </section>
 
@@ -441,11 +399,11 @@ figcaption b{color:var(--fg);font-weight:600}
   <h3>6.3 실패 시 동작</h3>
   <div class="tbl"><table>
     <tr><th>상황</th><th>앱의 동작</th><th>화면의 동작</th></tr>
-    <tr><td>프록시 실패</td><td><code>docker</code>를 ERROR로 설정한다. Docker 노드를 만들지 않는다.</td><td>빨간 배너를 표시한다. 호스트 노드는 계속 표시한다.</td></tr>
+    <tr><td>프록시 실패</td><td><code>docker</code>를 ERROR로 설정한다. Docker 노드를 만들지 않는다.</td><td>빨간 배너를 표시한다. 포트 표와 호스트 서비스 표는 계속 표시한다.</td></tr>
     <tr><td>Prometheus 실패</td><td><code>prometheus</code>를 ERROR로 설정한다. metrics를 null로 설정한다.</td><td>수치 자리에 "—"를 표시한다.</td></tr>
     <tr><td>호스트 파일이 오래됨</td><td><code>host</code>를 STALE로 설정한다.</td><td>노란 배지에 "n분 전"을 표시한다.</td></tr>
     <tr><td>호스트 파일이 없거나 깨짐</td><td><code>host</code>를 ERROR로 설정한다. 호스트 노드, 서비스 노드, 포트 노드를 만들지 않는다.</td><td>빨간 배지를 표시한다. 위쪽 바의 호스트 수치 자리에 "—"를 표시한다.</td></tr>
-    <tr><td>API 실패</td><td>—</td><td>마지막 그래프를 유지한다. "연결 끊김 · n초 전 데이터"를 표시한다.</td></tr>
+    <tr><td>API 실패</td><td>—</td><td>마지막 화면을 유지한다. "연결 끊김 · n초 전 데이터"와 "페이지 다시 열기" 버튼을 표시한다. 로그인이 만료되어도 이 상태가 된다.</td></tr>
   </table></div>
   <p>Prometheus 값이 <code>NaN</code>이거나 무한대이면, 앱은 그 값을 null로 설정한다.</p>
 </section>
@@ -503,8 +461,8 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><code>HostSource</code></td><td>임시 디렉터리</td><td>정상, 파일 없음, 깨진 JSON, STALE</td></tr>
     <tr><td><code>TopologyController</code></td><td><code>@WebMvcTest</code> 슬라이스</td><td>응답 형태</td></tr>
     <tr><td>수집기</td><td>CI의 <code>shellcheck</code>(<code>koalaman/shellcheck:v0.11.0</code>), 홈서버에서 1회 실행</td><td>문법, 출력 형식</td></tr>
-    <tr><td>화면</td><td>Vitest, Testing Library</td><td>응답 변환, 배지, 배너, 상세 패널, 선택 강조, API 실패 시 마지막 그래프 유지</td></tr>
-    <tr><td>섹션 배치 함수</td><td>Vitest 순수 단위 테스트</td><td>섹션 순서, 4열 줄바꿈, 빈 섹션 제외, 같은 입력에 같은 좌표</td></tr>
+    <tr><td>화면</td><td>Vitest, Testing Library</td><td>구역 판정, 배지, 배너, 상세 패널, 갱신 주기, API 실패 시 마지막 화면 유지</td></tr>
+    <tr><td>배치 함수</td><td>Vitest 순수 단위 테스트</td><td>구역 순서, 상자 겹침 없음, 선이 상자를 지나지 않음, 같은 입력에 같은 좌표</td></tr>
   </table></div>
   <p>픽셀 단위 렌더링 결과는 테스트하지 않는다.</p>
   <h3>8.3 품질 게이트</h3>
@@ -521,18 +479,19 @@ figcaption b{color:var(--fg);font-weight:600}
 <section id="s9">
   <h2><span class="no">9</span>인수 기준 (EARS)</h2>
   <div class="ac">
-    <div><b>AC-01</b><span>사용자가 tailnet 기기에서 <code>http://&lt;TAILNET_IP&gt;:3001</code>을 열면, 앱은 compose 프로젝트별로 컨테이너를 묶은 그래프를 표시해야 한다.</span></div>
+    <div><b>AC-01</b><span>사용자가 tailnet 기기에서 <code>http://&lt;TAILNET_IP&gt;:3001</code>을 열면, 앱은 compose 프로젝트별로 컨테이너를 묶은 개괄도를 표시해야 한다.</span></div>
     <div><b>AC-02</b><span>앱은 각 컨테이너 노드에 실행 상태와 health를 표시해야 한다.</span></div>
-    <div><b>AC-03</b><span>앱은 각 컨테이너를 연결된 네트워크와 마운트된 볼륨에 엣지로 이어야 한다.</span></div>
-    <div><b>AC-04</b><span>호스트 포트가 컨테이너에 매핑되어 있으면, 앱은 포트 노드를 그 컨테이너에 잇고 노출 범위 색을 표시해야 한다.</span></div>
+    <div><b>AC-03</b><span>앱은 컨테이너마다 연결된 네트워크와 마운트된 볼륨을 표시해야 한다.</span></div>
+    <div><b>AC-04</b><span>호스트 포트가 컨테이너에 매핑되어 있으면, 앱은 그 포트의 대상 컨테이너와 노출 범위를 표시해야 한다.</span></div>
     <div><b>AC-05</b><span>앱은 실행 중인 systemd 서비스와 그 서비스의 리스닝 포트를 표시해야 한다.</span></div>
     <div><b>AC-06</b><span>Prometheus가 응답하면, 앱은 컨테이너별 CPU %와 메모리를 표시해야 한다. 앱은 호스트 CPU, 메모리, 디스크 사용률도 표시해야 한다.</span></div>
-    <div><b>AC-07</b><span>사용자가 노드를 선택하면, 앱은 상세 패널에 그 노드의 속성과 연결 관계를 표시해야 한다.</span></div>
+    <div><b>AC-07</b><span>사용자가 컨테이너를 선택하면, 앱은 상세 패널에 그 컨테이너의 속성과 연결 관계를 표시해야 한다.</span></div>
     <div><b>AC-08</b><span>화면이 보이는 동안, 앱은 15초마다 데이터를 갱신해야 한다. 앱은 마지막 갱신 시각을 표시해야 한다.</span></div>
     <div><b>AC-09</b><span>출처 하나가 실패하면, 앱은 나머지 출처의 정보를 계속 표시해야 한다. 앱은 실패한 출처를 배지로 표시해야 한다.</span></div>
     <div><b>AC-10</b><span>호스트 파일이 90초보다 오래되면, 앱은 호스트 출처를 STALE로 표시해야 한다.</span></div>
     <div><b>AC-11</b><span>앱은 Docker 상태를 바꾸는 요청을 보내지 않아야 한다. 프록시는 POST 요청과 DELETE 요청에 403을 반환해야 한다.</span></div>
     <div><b>AC-12</b><span>앱은 Tailscale IP 이외의 인터페이스에서 접근할 수 없어야 한다.</span></div>
+    <div><b>AC-13</b><span>Nginx가 도메인 요청을 컨테이너로 넘기면, 앱은 그 도메인과 대상 컨테이너를 잇는 경로를 표시해야 한다.</span></div>
   </div>
 </section>
 
