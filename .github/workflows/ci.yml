@@ -21,5 +21,8 @@ jobs:
       - name: 수집기 shellcheck
         run: docker run --rm -v "$PWD/collector:/mnt:ro" koalaman/shellcheck:v0.11.0 homeview-collect.sh
 
+      - name: 도커 소켓 프록시 테스트
+        run: python3 deploy/proxy_test.py
+
       - name: 화면 검사와 gradle build
         run: docker build --progress=plain -f docker/Dockerfile --target build .
