@@ -10,3 +10,11 @@ management:
     health:
       probes:
         enabled: true
+
+homeview:
+  docker-url: http://proxy:2375
+  prometheus-url: http://prometheus:9090
+  host-file: /data/host.json
+  source-timeout: 3s
+  host-stale-after: 90s
+  cache-ttl: 5s
