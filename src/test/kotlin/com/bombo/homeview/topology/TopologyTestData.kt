@@ -8,6 +8,7 @@ import com.bombo.homeview.source.docker.DockerNetwork
 import com.bombo.homeview.source.docker.DockerPort
 import com.bombo.homeview.source.docker.DockerSnapshot
 import com.bombo.homeview.source.host.HostListener
+import com.bombo.homeview.source.host.HostRoute
 import com.bombo.homeview.source.host.HostService
 import com.bombo.homeview.source.host.HostSnapshot
 import com.bombo.homeview.source.metrics.ContainerMetrics
@@ -58,7 +59,8 @@ internal fun listener(address: String, port: Int, process: String? = null, unit:
 internal fun hostOk(
     listeners: List<HostListener> = emptyList(),
     services: List<HostService> = emptyList(),
-): SourceRead<HostSnapshot> = SourceRead.ok(HostSnapshot(NOW, "sample-server", listeners, services))
+    routes: List<HostRoute> = emptyList(),
+): SourceRead<HostSnapshot> = SourceRead.ok(HostSnapshot(NOW, "sample-server", listeners, services, routes))
 
 internal val HOST_METRICS =
     HostMetrics(

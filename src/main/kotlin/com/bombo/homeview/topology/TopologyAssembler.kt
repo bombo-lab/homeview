@@ -6,6 +6,7 @@ import com.bombo.homeview.source.docker.DockerMount
 import com.bombo.homeview.source.docker.DockerPort
 import com.bombo.homeview.source.docker.DockerSnapshot
 import com.bombo.homeview.source.host.HostListener
+import com.bombo.homeview.source.host.HostRoute
 import com.bombo.homeview.source.host.HostService
 import com.bombo.homeview.source.host.HostSnapshot
 import com.bombo.homeview.source.metrics.ContainerMetrics
@@ -47,7 +48,8 @@ object TopologyAssembler {
     private fun hostNodes(snapshot: HostSnapshot, metrics: HostMetrics?): List<Node> =
         listOf(hostNode(snapshot.hostname, metrics)) +
             snapshot.services.map(::serviceNode) +
-            snapshot.listeners.map(::portNode)
+            snapshot.listeners.map(::portNode) +
+            snapshot.routes.map(::domainNode)
 
     private fun hostNode(hostname: String, metrics: HostMetrics?): Node = Node(
         id = "host:$hostname",
@@ -80,7 +82,7 @@ object TopologyAssembler {
         parent = null,
         label = service.unit,
         status = null,
-        attrs = mapOf("active" to service.active, "sub" to service.sub),
+        attrs = mapOf("active" to service.active, "sub" to service.sub, "description" to service.description),
         metrics = null,
     )
 
@@ -100,6 +102,16 @@ object TopologyAssembler {
             "unit" to listener.unit,
             "exposure" to Exposure.of(listener.address),
         ),
+        metrics = null,
+    )
+
+    private fun domainNode(route: HostRoute): Node = Node(
+        id = domainId(route),
+        kind = NodeKind.DOMAIN,
+        parent = null,
+        label = route.domain,
+        status = null,
+        attrs = mapOf("proxy" to route.proxy, "upstream" to route.upstream),
         metrics = null,
     )
 
@@ -200,7 +212,8 @@ object TopologyAssembler {
     private fun edges(docker: DockerSnapshot?, host: HostSnapshot?, nodeIds: Set<String>): List<Edge> {
         val dockerEdges = if (docker != null) dockerEdges(docker) else emptyList()
         val portEdges = if (host != null) portEdges(host, docker) else emptyList()
-        return (dockerEdges + portEdges)
+        val routeEdges = if (host != null) routeEdges(host, docker) else emptyList()
+        return (dockerEdges + portEdges + routeEdges)
             .filter { it.source in nodeIds && it.target in nodeIds }
             .distinctBy { it.id }
             .sortedBy { it.id }
@@ -258,10 +271,29 @@ object TopologyAssembler {
                 }
         }
 
+    /** upstream의 호스트 부분이 컨테이너 이름이나 네트워크 alias와 같으면 잇는다 (SPEC 4.5). */
+    private fun routeEdges(host: HostSnapshot, docker: DockerSnapshot?): List<Edge> = host.routes.flatMap { route ->
+        val upstreamHost = route.upstream.substringBeforeLast(':')
+        docker?.containers.orEmpty()
+            .filter { container ->
+                container.name == upstreamHost || container.networks.any { upstreamHost in it.aliases }
+            }
+            .map { container ->
+                edge(
+                    kind = EdgeKind.DOMAIN_ROUTE,
+                    source = domainId(route),
+                    target = containerId(container),
+                    attrs = mapOf("upstream" to route.upstream, "proxy" to route.proxy),
+                )
+            }
+    }
+
     private fun edge(kind: EdgeKind, source: String, target: String, attrs: Map<String, Any?>): Edge =
         Edge(id = "$kind:$source->$target", kind = kind, source = source, target = target, attrs = attrs)
 
     private fun containerId(container: DockerContainer): String = "container:${container.name}"
+
+    private fun domainId(route: HostRoute): String = "domain:${route.domain}"
 
     private fun portId(listener: HostListener): String = "port:${listener.proto}:${listener.address}:${listener.port}"
 

@@ -62,6 +62,42 @@ class HostSourceTest {
         }
 
         @Test
+        @DisplayName("routes와 description이 없는 이전 수집기의 파일도 읽는다")
+        fun readsFileFromOlderCollector(@TempDir dir: Path) {
+            writeHostFile(dir, "2026-11-06T09:59:30+00:00")
+
+            val snapshot = source(dir).read().snapshot
+
+            assertAll(
+                { assertThat(snapshot?.routes).isEmpty() },
+                { assertThat(snapshot?.services?.single()?.description).isNull() },
+            )
+        }
+
+        @Test
+        @DisplayName("routes와 description을 읽는다")
+        fun readsRoutes(@TempDir dir: Path) {
+            Files.writeString(
+                dir.resolve("host.json"),
+                """
+                {"snapshotAt":"2026-11-06T09:59:30+00:00","hostname":"sample-server","listeners":[],
+                 "services":[{"unit":"ssh.service","active":"active","sub":"running","description":"SSH server"}],
+                 "routes":[{"domain":"web.example.com","upstream":"sample-web:8080","proxy":"sample-nginx"}]}
+                """.trimIndent(),
+            )
+
+            val snapshot = source(dir).read().snapshot
+
+            assertAll(
+                { assertThat(snapshot?.services?.single()?.description).isEqualTo("SSH server") },
+                {
+                    assertThat(snapshot?.routes)
+                        .containsExactly(HostRoute("web.example.com", "sample-web:8080", "sample-nginx"))
+                },
+            )
+        }
+
+        @Test
         @DisplayName("정확히 90초 전 것도 OK이다")
         fun boundaryIsOk(@TempDir dir: Path) {
             writeHostFile(dir, "2026-11-06T09:58:30+00:00")

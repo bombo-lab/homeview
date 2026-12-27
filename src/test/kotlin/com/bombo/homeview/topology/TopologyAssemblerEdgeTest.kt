@@ -2,6 +2,7 @@ package com.bombo.homeview.topology
 
 import com.bombo.homeview.source.docker.DockerMount
 import com.bombo.homeview.source.docker.DockerPort
+import com.bombo.homeview.source.host.HostRoute
 import com.bombo.homeview.source.host.HostService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -145,6 +146,45 @@ class TopologyAssemblerEdgeTest {
             val other = assemble(docker = dockerOk(grafana), host = hostOk(listeners = listOf(loopback)))
 
             assertThat(other.edges.filter { it.kind == EdgeKind.PORT_MAPPING }).isEmpty()
+        }
+    }
+
+    @Nested
+    @DisplayName("도메인 경로 (SPEC 4.5)")
+    inner class DomainRoutes {
+        private val web = container("sample-web", networks = listOf(attach("sample_public")))
+
+        private fun route(upstream: String) =
+            HostRoute(domain = "web.example.com", upstream = upstream, proxy = "sample-nginx")
+
+        @Test
+        @DisplayName("upstream이 컨테이너 이름이면 DOMAIN_ROUTE로 잇는다")
+        fun byContainerName() {
+            val topology = assemble(docker = dockerOk(web), host = hostOk(routes = listOf(route("sample-web:8080"))))
+
+            assertThat(topology.edge("DOMAIN_ROUTE:domain:web.example.com->container:sample-web").attrs)
+                .containsEntry("upstream", "sample-web:8080")
+                .containsEntry("proxy", "sample-nginx")
+        }
+
+        @Test
+        @DisplayName("upstream이 네트워크 alias여도 DOMAIN_ROUTE로 잇는다")
+        fun byAlias() {
+            val host = hostOk(routes = listOf(route("alias-sample_public:8080")))
+
+            assertThat(assemble(docker = dockerOk(web), host = host).edges.map { it.id })
+                .contains("DOMAIN_ROUTE:domain:web.example.com->container:sample-web")
+        }
+
+        @Test
+        @DisplayName("대상 컨테이너가 없으면 도메인 노드만 남는다")
+        fun missingTarget() {
+            val topology = assemble(docker = dockerOk(web), host = hostOk(routes = listOf(route("gone:8080"))))
+
+            assertAll(
+                { assertThat(topology.node("domain:web.example.com").attrs).containsEntry("upstream", "gone:8080") },
+                { assertThat(topology.edges.filter { it.kind == EdgeKind.DOMAIN_ROUTE }).isEmpty() },
+            )
         }
     }
 
