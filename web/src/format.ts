@@ -56,7 +56,7 @@ export function containerState(container: ContainerNode): { label: string; tone:
 }
 
 export const EXPOSURE_LABELS: Record<Exposure, string> = {
-  PUBLIC: '모든 주소',
+  PUBLIC: '서버 제한 없음',
   OTHER: '특정 주소',
   TAILNET: 'Tailscale 기기',
   LOCALHOST: '서버 안에서만',

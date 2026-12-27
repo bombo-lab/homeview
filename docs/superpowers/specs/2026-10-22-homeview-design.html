@@ -320,12 +320,13 @@ figcaption b{color:var(--fg);font-weight:600}
   <p>노출 범위는 뜻으로 표시한다.</p>
 <div class="tbl"><table>
     <tr><th>노출 범위</th><th>화면 표시</th></tr>
-    <tr><td><code>PUBLIC</code></td><td>모든 주소</td></tr>
+    <tr><td><code>PUBLIC</code></td><td>서버 제한 없음</td></tr>
     <tr><td><code>OTHER</code></td><td>특정 주소</td></tr>
     <tr><td><code>TAILNET</code></td><td>Tailscale 기기</td></tr>
     <tr><td><code>LOCALHOST</code></td><td>서버 안에서만</td></tr>
     <tr><td><code>INTERNAL</code></td><td>컨테이너끼리만</td></tr>
   </table></div>
+  <p><code>PUBLIC</code>은 서버가 접속을 제한하지 않는다는 뜻이다. 앱은 공유기와 방화벽을 읽지 않는다. 그래서 화면은 인터넷에 열려 있다고 표시하지 않는다.</p>
   <h3>5.2 개괄도의 구역</h3>
   <p>개괄도는 왼쪽이 바깥이고 오른쪽이 안쪽이다. 화면은 데이터로 구역을 판정한다. 서비스 이름을 코드에 쓰지 않는다.</p>
 <div class="tbl"><table>
