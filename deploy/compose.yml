@@ -2,19 +2,144 @@
 name: homeview
 
 services:
+  # 도커 소켓에 연결하는 유일한 컨테이너. 앱이 쓰는 조회 세 가지만 받고, 앱이 읽는 값만 돌려준다.
   proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
+    image: nginx:1.30.9-alpine
     container_name: homeview-proxy
     restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf '%s' "$$NGINX_CONF" > /tmp/nginx.conf
+        printf '%s' "$$FILTER_JS" > /tmp/filter.js
+        exec nginx -c /tmp/nginx.conf -g 'daemon off;'
+    # deployctl은 버전마다 이 파일만 보관한다. 설정을 여기에 두어야 되돌릴 때 함께 돌아간다.
+    # 최상위 configs는 쓰지 않는다. compose는 configs의 내용만 바뀌면 컨테이너를 다시 만들지 않는다.
+    # compose가 $를 변수로 읽으므로 설정 안의 $는 $$로 쓴다.
     environment:
-      CONTAINERS: 1
-      NETWORKS: 1
-      VOLUMES: 1
-      POST: 0
+      NGINX_CONF: |
+        load_module modules/ngx_http_js_module.so;
+        # 도커 소켓은 root와 docker 그룹만 연결할 수 있다.
+        user root;
+        worker_processes 1;
+        error_log /dev/stderr warn;
+        pid /tmp/nginx.pid;
+
+        events {}
+
+        http {
+          access_log off;
+          js_import filter from /tmp/filter.js;
+          # 도커 응답 하나의 최대 크기. 넘으면 502가 된다.
+          subrequest_output_buffer_size 1m;
+
+          upstream docker {
+            server unix:/var/run/docker.sock;
+          }
+
+          server {
+            listen 2375;
+
+            if ($$request_method != GET) { return 403; }
+
+            location = /containers/json { js_content filter.containers; }
+            location = /networks { js_content filter.networks; }
+            location ~ "^/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json$$" { js_content filter.inspect; }
+            location / { return 403; }
+
+            location /docker/ {
+              internal;
+              proxy_pass http://docker/;
+              proxy_http_version 1.1;
+              proxy_set_header Host localhost;
+              proxy_set_header Connection "";
+              proxy_pass_request_headers off;
+              proxy_pass_request_body off;
+            }
+          }
+        }
+      FILTER_JS: |
+        // 허용한 값만 새 객체에 옮긴다. 앱이 새 값을 읽으려면 여기에 더한다.
+        const COMPOSE_LABELS = ['com.docker.compose.project', 'com.docker.compose.project.config_files'];
+
+        function pick(source, keys) {
+          const result = {};
+          keys.forEach(key => {
+            if (source && source[key] !== undefined) result[key] = source[key];
+          });
+          return result;
+        }
+
+        function pickAll(items, keys) {
+          return (items || []).map(item => pick(item, keys));
+        }
+
+        function pickHealth(source, result) {
+          if (source.Health) result.Health = pick(source.Health, ['Status']);
+          return result;
+        }
+
+        function toContainer(container) {
+          const result = pick(container, ['Id', 'Names', 'Image', 'State']);
+          result.Labels = pick(container.Labels, COMPOSE_LABELS);
+          result.Ports = pickAll(container.Ports, ['IP', 'PrivatePort', 'PublicPort', 'Type']);
+          result.Mounts = pickAll(container.Mounts, ['Type', 'Name', 'Source', 'Destination', 'RW']);
+          const networks = (container.NetworkSettings || {}).Networks || {};
+          result.NetworkSettings = { Networks: {} };
+          Object.keys(networks).forEach(name => {
+            result.NetworkSettings.Networks[name] = pick(networks[name], ['IPAddress', 'Aliases']);
+          });
+          return pickHealth(container, result);
+        }
+
+        function toNetwork(network) {
+          const result = pick(network, ['Name', 'Driver']);
+          result.IPAM = { Config: pickAll((network.IPAM || {}).Config, ['Subnet']) };
+          return result;
+        }
+
+        function toState(container) {
+          return { State: pickHealth(container.State, pick(container.State, ['Running', 'StartedAt'])) };
+        }
+
+        // 도커의 오류 본문은 넘기지 않고 상태 코드만 넘긴다.
+        async function forward(r, path, args, convert) {
+          try {
+            const reply = await r.subrequest('/docker' + path, { args: args, method: 'GET' });
+            if (reply.status !== 200) {
+              r.return(reply.status);
+              return;
+            }
+            const body = JSON.stringify(convert(JSON.parse(reply.responseText)));
+            r.headersOut['Content-Type'] = 'application/json';
+            r.return(200, body);
+          } catch (e) {
+            r.error('도커 응답을 처리하지 못했다: ' + e.name);
+            r.return(502);
+          }
+        }
+
+        const containers = r => forward(r, '/containers/json', 'all=1', items => items.map(toContainer));
+        const networks = r => forward(r, '/networks', '', items => items.map(toNetwork));
+        const inspect = r => forward(r, r.uri, '', toState);
+
+        export default { containers, networks, inspect };
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [internal]
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]
+    cap_drop: [ALL]
+    # nginx가 작업 프로세스를 띄울 때 쓴다.
+    cap_add: [SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2375/networks"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   app:
     image: homeview-app:${IMAGE_TAG:-latest}

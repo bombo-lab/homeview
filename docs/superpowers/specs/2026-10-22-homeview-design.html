@@ -121,7 +121,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><th>용어</th><th>뜻</th></tr>
     <tr><td>홈서버</td><td>bombo-server. Tailscale IP는 <code>&lt;TAILNET_IP&gt;</code>이다.</td></tr>
     <tr><td>앱</td><td><code>homeview-app</code> 컨테이너. 백엔드와 화면 파일을 포함한다.</td></tr>
-    <tr><td>프록시</td><td><code>docker-socket-proxy</code> 컨테이너. Docker API 조회만 통과시킨다.</td></tr>
+    <tr><td>프록시</td><td><code>homeview-proxy</code> 컨테이너(Nginx). 앱이 쓰는 Docker 조회만 받고, 앱이 읽는 값만 돌려준다.</td></tr>
     <tr><td>수집기</td><td>홈서버의 systemd 타이머와 스크립트. 호스트 정보를 파일로 쓴다.</td></tr>
     <tr><td>출처</td><td>앱이 데이터를 읽는 곳. Docker, Prometheus, 호스트 파일의 세 개이다.</td></tr>
     <tr><td>호스트 파일</td><td>수집기가 쓰는 <code>/var/lib/homeview/host.json</code>.</td></tr>
@@ -172,10 +172,11 @@ figcaption b{color:var(--fg);font-weight:600}
   <h3>2.2 결정 사항</h3>
   <ol>
     <li>앱은 서비스 전용 네트워크 <code>svc_homeview</code>에 외부 네트워크로 연결한다. <code>~/monitoring</code> compose가 Prometheus를 이 네트워크에 연결한다. 이 저장소는 <code>~/monitoring</code> 파일을 수정하지 않는다.</li>
-    <li>보기 전용 경계는 두 곳에 둔다. 첫째, 프록시가 POST를 차단한다. 둘째, 앱 코드에는 GET 요청만 있다.</li>
+    <li>보기 전용 경계는 두 곳에 둔다. 첫째, 프록시가 GET이 아닌 요청을 차단한다. 둘째, 앱 코드에는 GET 요청만 있다.</li>
     <li>컨테이너에 <code>pid: host</code> 권한을 주지 않는다. 수집기가 호스트에서 호스트 정보를 수집한다.</li>
     <li>수집기는 임시 파일에 먼저 쓴다. 그 다음 <code>mv</code>로 호스트 파일을 교체한다. 그래서 앱은 반쯤 쓴 파일을 읽지 않는다.</li>
     <li>코드 저장소는 GitHub <code>bombo-lab/homeview</code>이다. 홈서버의 러너가 저장소를 받아 이미지를 빌드하고 배포한다 (7.2 참조).</li>
+    <li>프록시는 허용한 값만 새 응답에 옮긴다. 앱이 Docker의 새 값을 읽으려면, 프록시의 <code>FILTER_JS</code>에 그 값을 더한다. 프록시 설정은 <code>deploy/compose.yml</code> 안에 둔다. <code>deployctl</code>은 버전마다 이 파일만 보관한다.</li>
   </ol>
 </section>
 
@@ -461,6 +462,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><code>TopologyService</code></td><td>가짜 출처와 바꿀 수 있는 <code>Clock</code></td><td>5초 캐시, 출처별 제한 시간, 출처 부분 실패</td></tr>
     <tr><td><code>HostSource</code></td><td>임시 디렉터리</td><td>정상, 파일 없음, 깨진 JSON, STALE</td></tr>
     <tr><td><code>TopologyController</code></td><td><code>@WebMvcTest</code> 슬라이스</td><td>응답 형태</td></tr>
+    <tr><td>프록시</td><td>CI의 <code>deploy/proxy_test.py</code>. 임시 프록시와 시험용 컨테이너를 띄운다.</td><td>허용한 값, 허용하지 않은 경로와 메서드</td></tr>
     <tr><td>수집기</td><td>CI의 <code>shellcheck</code>(<code>koalaman/shellcheck:v0.11.0</code>), 홈서버에서 1회 실행</td><td>문법, 출력 형식</td></tr>
     <tr><td>화면</td><td>Vitest, Testing Library</td><td>구역 판정, 배지, 배너, 상세 패널, 갱신 주기, API 실패 시 마지막 화면 유지</td></tr>
     <tr><td>배치 함수</td><td>Vitest 순수 단위 테스트</td><td>구역 순서, 상자 겹침 없음, 선이 상자를 지나지 않음, 같은 입력에 같은 좌표</td></tr>
@@ -490,9 +492,10 @@ figcaption b{color:var(--fg);font-weight:600}
     <div><b>AC-08</b><span>화면이 보이는 동안, 앱은 15초마다 데이터를 갱신해야 한다. 앱은 마지막 갱신 시각을 표시해야 한다.</span></div>
     <div><b>AC-09</b><span>출처 하나가 실패하면, 앱은 나머지 출처의 정보를 계속 표시해야 한다. 앱은 실패한 출처를 배지로 표시해야 한다.</span></div>
     <div><b>AC-10</b><span>호스트 파일이 90초보다 오래되면, 앱은 호스트 출처를 STALE로 표시해야 한다.</span></div>
-    <div><b>AC-11</b><span>앱은 Docker 상태를 바꾸는 요청을 보내지 않아야 한다. 프록시는 POST 요청과 DELETE 요청에 403을 반환해야 한다.</span></div>
+    <div><b>AC-11</b><span>앱은 Docker 상태를 바꾸는 요청을 보내지 않아야 한다. 프록시는 GET이 아닌 요청에 403을 반환해야 한다.</span></div>
     <div><b>AC-12</b><span>서버 밖의 기기는 앱의 호스트 포트에 직접 접근할 수 없어야 한다. tailnet 기기도 같다.</span></div>
     <div><b>AC-13</b><span>Nginx가 도메인 요청을 컨테이너로 넘기면, 앱은 그 도메인과 대상 컨테이너를 잇는 경로를 표시해야 한다.</span></div>
+    <div><b>AC-14</b><span>프록시는 앱이 쓰는 조회 세 가지만 받아야 한다. 프록시는 앱이 읽는 값만 돌려주고, 나머지 조회에 403을 반환해야 한다.</span></div>
   </div>
 </section>
 
