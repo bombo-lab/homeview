@@ -27,7 +27,7 @@ services:
       - "${HOMEVIEW_BIND_IP:?HOMEVIEW_BIND_IP를 설정하세요}:3001:8080"
     volumes:
       - /var/lib/homeview:/data:ro
-    networks: [internal, monitoring]
+    networks: [internal, svc_homeview]
     mem_limit: 512m
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health/readiness"]
@@ -39,6 +39,5 @@ services:
 networks:
   internal:
     name: homeview_internal
-  monitoring:
-    name: monitoring_monitoring
+  svc_homeview:
     external: true
