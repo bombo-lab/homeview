@@ -336,7 +336,7 @@ Prometheus 값이 `NaN`이거나 무한대이면, 앱은 그 값을 null로 설�
 | compose 프로젝트 이름 | `homeview` |
 | 배포 작업 디렉터리 | 러너 작업 디렉터리. compose 프로젝트 이름으로 구분한다. |
 | 네트워크 | `homeview_internal` (프록시, 앱), `svc_homeview` (external. 이 저장소의 서비스 중 앱만 연결한다. Prometheus도 연결되어 있다.) |
-| 포트 | `${HOMEVIEW_BIND_IP}:3001:8080`. CD는 저장소 시크릿 `HOMEVIEW_BIND_IP`에서 tailnet IP를 받는다. 공개 저장소에 IP를 쓰지 않는다. |
+| 포트 | `${HOMEVIEW_BIND_IP}:3001:8080`. `deployctl`은 서버의 환경 파일에서 tailnet IP를 읽는다. 공개 저장소에 IP를 쓰지 않는다. |
 | 마운트 | `/var/lib/homeview:/data:ro`. 앱은 `/data/host.json`을 읽는다. |
 | 메모리 제한 | 앱 `512m`, 프록시 `64m` |
 | 앱 설정 | `homeview.docker-url` `http://proxy:2375`, `homeview.prometheus-url` `http://prometheus:9090`, `homeview.host-file` `/data/host.json`, `homeview.source-timeout` `3s`, `homeview.host-stale-after` `90s`, `homeview.cache-ttl` `5s` |
@@ -347,12 +347,12 @@ Prometheus 값이 `NaN`이거나 무한대이면, 앱은 그 값을 null로 설�
 
 배포는 GitHub Actions `cd` 워크플로가 한다. 홈서버의 조직 러너(라벨 `homeserver`)가 실행한다.
 
-1. 사용자가 `cd` 워크플로를 수동 실행한다. 입력 `server`에서 배포할 서버를 고른다.
+1. 사용자가 `cd` 워크플로를 수동 실행한다. 입력 `server`에서 서버를, `service`에서 서비스를 고른다. `expected_sha`를 넣으면, 커밋이 다를 때 배포를 멈춘다.
 2. 러너가 `docker/Dockerfile`의 `build` 스테이지를 실행한다. 이 스테이지는 화면 검사와 `gradle build`를 포함한다.
 3. 러너가 `runtime` 이미지를 커밋 SHA 태그와 `latest` 태그로 빌드한다.
-4. 러너가 `docker compose -f deploy/compose.yml up -d --wait`를 실행한다.
+4. 러너가 서버의 `deployctl deploy`를 실행한다. 새 컨테이너가 180초 안에 정상이 되지 않으면 `deployctl`이 직전 버전으로 되돌린다.
 
-레지스트리는 사용하지 않는다. 롤백은 `HOMEVIEW_BIND_IP=<tailnet IP> IMAGE_TAG=<이전 커밋 SHA> docker compose -f deploy/compose.yml up -d --wait`로 한다.
+레지스트리는 사용하지 않는다. 롤백은 서버의 `~/deploy/bin/deployctl rollback homeview-app --version <이전 커밋 SHA>`로 한다. `deployctl`은 최근 5개 버전을 보관한다.
 
 ### 7.3 수집기 설치 절차
 
