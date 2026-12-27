@@ -164,14 +164,14 @@ figcaption b{color:var(--fg);font-weight:600}
   <h3>2.1 데이터 흐름</h3>
   <p>세 출처의 데이터가 앱으로 들어온다. 앱은 데이터를 토폴로지 하나로 합친다. 화면은 15초마다 토폴로지를 요청한다.</p>
   <figure>
-    <div class="fig"><canvas id="cv-flow" role="img" aria-label="데이터 흐름도. Docker 소켓은 프록시를 거쳐 DockerSource로, cAdvisor와 node-exporter는 Prometheus를 거쳐 MetricsSource로, 수집기는 호스트 파일을 거쳐 HostSource로 간다. 세 Source는 TopologyAssembler로 합쳐지고, TopologyController가 5초 캐시 후 화면에 보낸다. 앱이 프록시에 보내는 POST는 403으로 차단된다."></canvas></div>
+    <div class="fig"><canvas id="cv-flow" role="img" aria-label="데이터 흐름도. Docker 소켓은 프록시를 거쳐 DockerSource로, cAdvisor와 node-exporter는 Prometheus를 거쳐 MetricsSource로, 수집기는 호스트 파일을 거쳐 HostSource로 간다. 세 Source는 TopologyAssembler로 합쳐지고, TopologyService가 5초 캐시 후 화면에 보낸다. 앱이 프록시에 보내는 POST는 403으로 차단된다."></canvas></div>
     <figcaption>
       <span class="legend"><span><i style="background:var(--c-docker)"></i>Docker 출처</span><span><i style="background:var(--c-prom)"></i>Prometheus 출처</span><span><i style="background:var(--c-host)"></i>호스트 파일 출처</span><span><i style="background:var(--err)"></i>차단된 요청</span></span>
     </figcaption>
   </figure>
   <h3>2.2 결정 사항</h3>
   <ol>
-    <li>기존 <code>~/monitoring</code> compose 파일은 수정하지 않는다. 앱은 <code>monitoring_monitoring</code> 네트워크에 외부 네트워크로 연결한다.</li>
+    <li>앱은 서비스 전용 네트워크 <code>svc_homeview</code>에 외부 네트워크로 연결한다. <code>~/monitoring</code> compose가 Prometheus를 이 네트워크에 연결한다. 이 저장소는 <code>~/monitoring</code> 파일을 수정하지 않는다.</li>
     <li>보기 전용 경계는 두 곳에 둔다. 첫째, 프록시가 POST를 차단한다. 둘째, 앱 코드에는 GET 요청만 있다.</li>
     <li>컨테이너에 <code>pid: host</code> 권한을 주지 않는다. 수집기가 호스트에서 호스트 정보를 수집한다.</li>
     <li>수집기는 임시 파일에 먼저 쓴다. 그 다음 <code>mv</code>로 호스트 파일을 교체한다. 그래서 앱은 반쯤 쓴 파일을 읽지 않는다.</li>
@@ -186,11 +186,12 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><th>단위</th><th>책임</th><th>입력</th><th>출력</th></tr>
     <tr><td><code>homeview-collect.sh</code></td><td>호스트 정보를 수집한다.</td><td><code>ss -tlnpH</code>, <code>systemctl list-units --type=service --state=running</code></td><td>호스트 파일</td></tr>
     <tr><td><code>homeview-collector.{service,timer}</code></td><td>30초마다 스크립트를 실행한다.</td><td>—</td><td>—</td></tr>
-    <tr><td><code>DockerSource</code></td><td>프록시에서 Docker 정보를 읽는다.</td><td><code>GET /containers/json?all=1</code>, <code>/networks</code>, <code>/volumes</code>, <code>/containers/{id}/json</code></td><td><code>DockerSnapshot</code> 또는 실패</td></tr>
+    <tr><td><code>DockerSource</code></td><td>프록시에서 Docker 정보를 읽는다.</td><td><code>GET /containers/json?all=1</code>, <code>/networks</code>, <code>/containers/{id}/json</code> (<code>State.StartedAt</code>만 사용)</td><td><code>DockerSnapshot</code> 또는 실패</td></tr>
     <tr><td><code>MetricsSource</code></td><td>Prometheus에서 현재 메트릭을 읽는다.</td><td>PromQL instant query</td><td><code>MetricsSnapshot</code> 또는 실패</td></tr>
     <tr><td><code>HostSource</code></td><td>호스트 파일을 읽는다.</td><td>호스트 파일</td><td><code>HostSnapshot</code>, STALE, 실패 중 하나</td></tr>
     <tr><td><code>TopologyAssembler</code></td><td>세 스냅샷을 토폴로지 하나로 합친다. 순수 함수이다.</td><td>스냅샷 세 개, 출처 상태 세 개</td><td><code>Topology</code></td></tr>
-    <tr><td><code>TopologyController</code></td><td><code>GET /api/topology</code>를 제공한다. 결과를 5초 동안 캐시한다.</td><td>—</td><td>JSON</td></tr>
+    <tr><td><code>TopologyService</code></td><td>세 출처를 병렬로 조회한다. 결과를 5초 동안 캐시한다.</td><td>출처 세 개</td><td><code>Topology</code></td></tr>
+    <tr><td><code>TopologyController</code></td><td><code>GET /api/topology</code>를 제공한다.</td><td>—</td><td>JSON</td></tr>
     <tr><td>화면</td><td>그래프, 상세 패널, 위쪽 바를 그린다.</td><td><code>/api/topology</code></td><td>화면</td></tr>
   </table></div>
   <h3>3.1 호스트 파일 형식</h3>
@@ -236,6 +237,8 @@ figcaption b{color:var(--fg);font-weight:600}
     <li>앱은 <code>host</code> 네트워크와 <code>none</code> 네트워크를 표시하지 않는다.</li>
     <li>앱은 연결된 컨테이너가 없는 네트워크를 표시하지 않는다.</li>
     <li>노드 id는 새로고침 후에도 바뀌지 않는다.</li>
+    <li>앱은 마운트한 컨테이너가 없는 볼륨을 표시하지 않는다.</li>
+    <li>앱은 컨테이너 쪽 네트워크 정보(<code>NetworkSettings.Networks</code>)로 네트워크 연결을 판정한다. <code>/networks</code> 응답은 드라이버와 서브넷에만 쓴다.</li>
   </ol>
   <h3>4.2 엣지</h3>
   <div class="tbl"><table>
@@ -254,11 +257,13 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td><span class="chip int">INTERNAL</span></td><td>호스트 포트가 없다. 컨테이너가 포트를 노출만 한다.</td><td>prometheus <code>:9090</code></td></tr>
     <tr><td><span class="chip oth">OTHER</span></td><td>위 네 개에 해당하지 않는 주소. 예: LAN IP.</td><td>없음</td></tr>
   </table></div>
+  <p><code>INTERNAL</code> 포트는 포트 노드를 만들지 않는다. 앱은 <code>INTERNAL</code> 포트를 컨테이너 노드의 <code>attrs.ports</code>에 넣는다.</p>
   <h3>4.4 포트 연결 규칙</h3>
   <ol>
     <li>소유 프로세스가 <code>docker-proxy</code>이면, 앱은 Docker 포트 매핑에서 같은 <code>(HostIp, PublicPort)</code>를 찾는다. 앱은 그 컨테이너에 <code>PORT_MAPPING</code> 엣지를 만든다.</li>
-    <li>리스너에 <code>unit</code> 값이 있으면, 앱은 그 서비스에 <code>PORT_OWNER</code> 엣지를 만든다.</li>
+    <li>리스너에 <code>unit</code> 값이 있고 소유 프로세스가 <code>docker-proxy</code>가 아니면, 앱은 그 서비스에 <code>PORT_OWNER</code> 엣지를 만든다.</li>
     <li>소유 프로세스를 모르면, 앱은 <code>owner</code>를 <code>"UNKNOWN"</code>으로 설정한다. 화면은 "미확인"을 표시한다.</li>
+    <li>앱은 두 끝 노드가 모두 있을 때만 엣지를 만든다.</li>
   </ol>
   <h3>4.5 응답 예시</h3>
 <pre><code>{
@@ -415,7 +420,7 @@ figcaption b{color:var(--fg);font-weight:600}
     <li>탭이 숨겨지면, 화면은 요청을 멈춘다.</li>
     <li>탭이 다시 보이면, 화면은 즉시 한 번 요청한다.</li>
     <li>앱은 세 출처를 병렬로 조회한다.</li>
-    <li>출처별 HTTP 타임아웃은 3초이다.</li>
+    <li>출처마다 조회 제한 시간은 3초이다. 이 제한은 출처 안의 HTTP 요청 각각과 출처 조회 전체에 모두 적용한다.</li>
   </ol>
   <figure>
     <figcaption><b>150초 타임라인</b><span class="ctrl" id="tl-ctrl"><button type="button" data-s="normal" aria-pressed="true">정상</button><button type="button" data-s="stop" aria-pressed="false">수집기가 30초 후 멈춤</button></span></figcaption>
@@ -439,9 +444,10 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><td>프록시 실패</td><td><code>docker</code>를 ERROR로 설정한다. Docker 노드를 만들지 않는다.</td><td>빨간 배너를 표시한다. 호스트 노드는 계속 표시한다.</td></tr>
     <tr><td>Prometheus 실패</td><td><code>prometheus</code>를 ERROR로 설정한다. metrics를 null로 설정한다.</td><td>수치 자리에 "—"를 표시한다.</td></tr>
     <tr><td>호스트 파일이 오래됨</td><td><code>host</code>를 STALE로 설정한다.</td><td>노란 배지에 "n분 전"을 표시한다.</td></tr>
-    <tr><td>호스트 파일이 없거나 깨짐</td><td><code>host</code>를 ERROR로 설정한다. 서비스 노드와 포트 노드를 만들지 않는다.</td><td>빨간 배지를 표시한다.</td></tr>
+    <tr><td>호스트 파일이 없거나 깨짐</td><td><code>host</code>를 ERROR로 설정한다. 호스트 노드, 서비스 노드, 포트 노드를 만들지 않는다.</td><td>빨간 배지를 표시한다. 위쪽 바의 호스트 수치 자리에 "—"를 표시한다.</td></tr>
     <tr><td>API 실패</td><td>—</td><td>마지막 그래프를 유지한다. "연결 끊김 · n초 전 데이터"를 표시한다.</td></tr>
   </table></div>
+  <p>Prometheus 값이 <code>NaN</code>이거나 무한대이면, 앱은 그 값을 null로 설정한다.</p>
 </section>
 
 <!-- 7 -->
@@ -452,10 +458,11 @@ figcaption b{color:var(--fg);font-weight:600}
     <tr><th>항목</th><th>값</th></tr>
     <tr><td>compose 프로젝트 이름</td><td><code>homeview</code></td></tr>
     <tr><td>배포 작업 디렉터리</td><td>러너 작업 디렉터리. compose 프로젝트 이름으로 구분한다.</td></tr>
-    <tr><td>네트워크</td><td><code>homeview_internal</code> (프록시, 앱), <code>monitoring_monitoring</code> (external, 앱만)</td></tr>
+    <tr><td>네트워크</td><td><code>homeview_internal</code> (프록시, 앱), <code>svc_homeview</code> (external. 이 저장소의 서비스 중 앱만 연결한다. Prometheus도 연결되어 있다.)</td></tr>
     <tr><td>포트</td><td><code>${HOMEVIEW_BIND_IP}:3001:8080</code>. CD는 저장소 시크릿 <code>HOMEVIEW_BIND_IP</code>에서 tailnet IP를 받는다. 공개 저장소에 IP를 쓰지 않는다.</td></tr>
     <tr><td>마운트</td><td><code>/var/lib/homeview:/data:ro</code>. 앱은 <code>/data/host.json</code>을 읽는다.</td></tr>
     <tr><td>메모리 제한</td><td>앱 <code>512m</code>, 프록시 <code>64m</code></td></tr>
+    <tr><td>앱 설정</td><td><code>homeview.docker-url</code> <code>http://proxy:2375</code>, <code>homeview.prometheus-url</code> <code>http://prometheus:9090</code>, <code>homeview.host-file</code> <code>/data/host.json</code>, <code>homeview.source-timeout</code> <code>3s</code>, <code>homeview.host-stale-after</code> <code>90s</code>, <code>homeview.cache-ttl</code> <code>5s</code></td></tr>
   </table></div>
   <p>앱은 호스트 파일이 아니라 디렉터리를 마운트한다. 수집기는 <code>mv</code>로 파일을 교체한다. 파일 하나만 마운트하면, 컨테이너는 교체 전 파일을 계속 읽는다.</p>
   <h3>7.2 이미지 배포 절차</h3>
@@ -491,10 +498,11 @@ figcaption b{color:var(--fg);font-weight:600}
   <div class="tbl"><table>
     <tr><th>대상</th><th>방식</th><th>검증 항목</th></tr>
     <tr><td><code>TopologyAssembler</code></td><td>순수 단위 테스트</td><td>그룹, 엣지, docker-proxy 포트 연결, 노출 범위, 미확인 포트, 출처 부분 실패</td></tr>
-    <tr><td><code>DockerSource</code>, <code>MetricsSource</code></td><td>MockWebServer. fixture는 홈서버에서 받은 실제 JSON이다.</td><td>파싱, 3초 타임아웃</td></tr>
+    <tr><td><code>DockerSource</code>, <code>MetricsSource</code></td><td>MockWebServer. fixture는 홈서버에서 받은 실제 JSON이다. fixture의 tailnet IP는 <code>100.64.0.10</code>, <code>fd7a:115c:a1e0::10</code>으로 바꾼다. 컨테이너 목록 fixture는 앱이 읽는 필드만 남긴다. Prometheus fixture의 라벨은 <code>name</code>만 남긴다. 다른 서비스의 이름, Id, 커밋 SHA, 경로, 내부 IP는 가짜 값으로 바꾼다. inspect fixture는 <code>Id</code>, <code>Name</code>, <code>State.Status</code>, <code>State.StartedAt</code>만 남긴다.</td><td>파싱, 제한 시간</td></tr>
+    <tr><td><code>TopologyService</code></td><td>가짜 출처와 바꿀 수 있는 <code>Clock</code></td><td>5초 캐시, 출처별 제한 시간, 출처 부분 실패</td></tr>
     <tr><td><code>HostSource</code></td><td>임시 디렉터리</td><td>정상, 파일 없음, 깨진 JSON, STALE</td></tr>
-    <tr><td><code>TopologyController</code></td><td><code>@WebMvcTest</code> 슬라이스</td><td>응답 형태, 5초 캐시</td></tr>
-    <tr><td>수집기</td><td><code>shellcheck</code>, 홈서버에서 1회 실행</td><td>문법, 출력 형식</td></tr>
+    <tr><td><code>TopologyController</code></td><td><code>@WebMvcTest</code> 슬라이스</td><td>응답 형태</td></tr>
+    <tr><td>수집기</td><td>CI의 <code>shellcheck</code>(<code>koalaman/shellcheck:v0.11.0</code>), 홈서버에서 1회 실행</td><td>문법, 출력 형식</td></tr>
     <tr><td>화면</td><td>Vitest, Testing Library</td><td>응답 변환, 배지, 배너, 상세 패널, 선택 강조, API 실패 시 마지막 그래프 유지</td></tr>
     <tr><td>섹션 배치 함수</td><td>Vitest 순수 단위 테스트</td><td>섹션 순서, 4열 줄바꿈, 빈 섹션 제외, 같은 입력에 같은 좌표</td></tr>
   </table></div>
@@ -644,7 +652,7 @@ figcaption b{color:var(--fg);font-weight:600}
 
     rows.forEach(r => r.b.forEach((b, i) => box(c, X[i], r.y, BW, BH, b[0], b[1], r.col)));
     box(c, AX, MY, 150, 64, "TopologyAssembler", "세 출처 → 토폴로지", tok("--accent"));
-    box(c, CX, MY, 130, 64, "Controller", "캐시 5초", tok("--accent"));
+    box(c, CX, MY, 130, 64, "Service", "캐시 5초", tok("--accent"));
     box(c, UX, MY, 120, 64, "화면", "SVG", tok("--accent"), tok("--accent-soft"));
 
     // 패킷

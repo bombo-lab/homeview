@@ -1,0 +1,116 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      {
+        "metric": {
+          "name": "cadvisor"
+        },
+        "value": [
+          1798335301.235,
+          "536870912"
+        ]
+      },
+      {
+        "metric": {
+          "name": "node-exporter"
+        },
+        "value": [
+          1798335301.235,
+          "268435456"
+        ]
+      },
+      {
+        "metric": {
+          "name": "grafana"
+        },
+        "value": [
+          1798335301.235,
+          "1073741824"
+        ]
+      },
+      {
+        "metric": {
+          "name": "homeview-proxy"
+        },
+        "value": [
+          1798335301.235,
+          "67108864"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-web"
+        },
+        "value": [
+          1798335301.235,
+          "134217728"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-agent"
+        },
+        "value": [
+          1798335301.235,
+          "268435456"
+        ]
+      },
+      {
+        "metric": {
+          "name": "homeview-app"
+        },
+        "value": [
+          1798335301.235,
+          "536870912"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-scheduler"
+        },
+        "value": [
+          1798335301.235,
+          "402653184"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-api"
+        },
+        "value": [
+          1798335301.235,
+          "536870912"
+        ]
+      },
+      {
+        "metric": {
+          "name": "prometheus"
+        },
+        "value": [
+          1798335301.235,
+          "2147483648"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-worker"
+        },
+        "value": [
+          1798335301.235,
+          "268435456"
+        ]
+      },
+      {
+        "metric": {
+          "name": "sample-db"
+        },
+        "value": [
+          1798335301.235,
+          "805306368"
+        ]
+      }
+    ]
+  }
+}

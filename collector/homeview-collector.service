@@ -1,0 +1,9 @@
+[Unit]
+Description=homeview 호스트 정보 수집기 (SPEC-HV-001)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/homeview-collect.sh
+StateDirectory=homeview
+StateDirectoryMode=0755
+NoNewPrivileges=yes

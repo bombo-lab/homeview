@@ -85,7 +85,7 @@
 
 ### 2.2 결정 사항
 
-1. 기존 `~/monitoring` compose 파일은 수정하지 않는다. 앱은 `monitoring_monitoring` 네트워크에 외부 네트워크로 연결한다.
+1. 앱은 서비스 전용 네트워크 `svc_homeview`에 외부 네트워크로 연결한다. `~/monitoring` compose가 Prometheus를 이 네트워크에 연결한다. 이 저장소는 `~/monitoring` 파일을 수정하지 않는다.
 2. 보기 전용 경계는 두 곳에 둔다. 첫째, 프록시가 POST를 차단한다. 둘째, 앱 코드에는 GET 요청만 있다.
 3. 컨테이너에 `pid: host` 권한을 주지 않는다. 수집기가 호스트에서 호스트 정보를 수집한다.
 4. 수집기는 임시 파일에 먼저 쓴다. 그 다음 `mv`로 호스트 파일을 교체한다. 그래서 앱은 반쯤 쓴 파일을 읽지 않는다.
@@ -97,11 +97,12 @@
 |---|---|---|---|
 | `collector/homeview-collect.sh` | 호스트 정보를 수집한다. | `ss -tlnpH`, `systemctl list-units --type=service --state=running` | 호스트 파일 |
 | `collector/homeview-collector.{service,timer}` | 30초마다 스크립트를 실행한다. | — | — |
-| `DockerSource` | 프록시에서 Docker 정보를 읽는다. | `GET /containers/json?all=1`, `/networks`, `/volumes`, `/containers/{id}/json` | `DockerSnapshot` 또는 실패 |
+| `DockerSource` | 프록시에서 Docker 정보를 읽는다. | `GET /containers/json?all=1`, `/networks`, `/containers/{id}/json` (`State.StartedAt`만 사용) | `DockerSnapshot` 또는 실패 |
 | `MetricsSource` | Prometheus에서 현재 메트릭을 읽는다. | PromQL instant query | `MetricsSnapshot` 또는 실패 |
 | `HostSource` | 호스트 파일을 읽는다. | 호스트 파일 | `HostSnapshot`, STALE, 실패 중 하나 |
 | `TopologyAssembler` | 세 스냅샷을 토폴로지 하나로 합친다. 순수 함수이다. | 스냅샷 세 개, 출처 상태 세 개 | `Topology` |
-| `TopologyController` | `GET /api/topology`를 제공한다. 결과를 5초 동안 캐시한다. | — | JSON |
+| `TopologyService` | 세 출처를 병렬로 조회한다. 결과를 5초 동안 캐시한다. | 출처 세 개 | `Topology` |
+| `TopologyController` | `GET /api/topology`를 제공한다. | — | JSON |
 | 화면 | 그래프, 상세 패널, 위쪽 바를 그린다. | `/api/topology` | 화면 |
 
 ### 3.1 호스트 파일 형식
@@ -151,6 +152,8 @@
 2. 앱은 `host` 네트워크와 `none` 네트워크를 표시하지 않는다.
 3. 앱은 연결된 컨테이너가 없는 네트워크를 표시하지 않는다.
 4. 노드 id는 새로고침 후에도 바뀌지 않는다.
+5. 앱은 마운트한 컨테이너가 없는 볼륨을 표시하지 않는다.
+6. 앱은 컨테이너 쪽 네트워크 정보(`NetworkSettings.Networks`)로 네트워크 연결을 판정한다. `/networks` 응답은 드라이버와 서브넷에만 쓴다.
 
 ### 4.2 엣지
 
@@ -171,11 +174,14 @@
 | `INTERNAL` | 호스트 포트가 없다. 컨테이너가 포트를 노출만 한다. | 회색 |
 | `OTHER` | 위 네 개에 해당하지 않는 주소. 예: LAN IP. | 주황 |
 
+`INTERNAL` 포트는 포트 노드를 만들지 않는다. 앱은 `INTERNAL` 포트를 컨테이너 노드의 `attrs.ports`에 넣는다.
+
 ### 4.4 포트 연결 규칙
 
 1. 소유 프로세스가 `docker-proxy`이면, 앱은 Docker 포트 매핑에서 같은 `(HostIp, PublicPort)`를 찾는다. 앱은 그 컨테이너에 `PORT_MAPPING` 엣지를 만든다.
-2. 리스너에 `unit` 값이 있으면, 앱은 그 서비스에 `PORT_OWNER` 엣지를 만든다.
+2. 리스너에 `unit` 값이 있고 소유 프로세스가 `docker-proxy`가 아니면, 앱은 그 서비스에 `PORT_OWNER` 엣지를 만든다.
 3. 소유 프로세스를 모르면, 앱은 `owner`를 `"UNKNOWN"`으로 설정한다. 화면은 "미확인"을 표시한다.
+4. 앱은 두 끝 노드가 모두 있을 때만 엣지를 만든다.
 
 ### 4.5 응답 예시
 
@@ -341,7 +347,7 @@
 1. 탭이 숨겨지면, 화면은 요청을 멈춘다.
 2. 탭이 다시 보이면, 화면은 즉시 한 번 요청한다.
 3. 앱은 세 출처를 병렬로 조회한다.
-4. 출처별 HTTP 타임아웃은 3초이다.
+4. 출처마다 조회 제한 시간은 3초이다. 이 제한은 출처 안의 HTTP 요청 각각과 출처 조회 전체에 모두 적용한다.
 
 ### 6.2 출처 상태 판정
 
@@ -358,8 +364,10 @@
 | 프록시 실패 | `docker`를 `ERROR`로 설정한다. Docker 노드를 만들지 않는다. | 빨간 배너를 표시한다. 호스트 노드는 계속 표시한다. |
 | Prometheus 실패 | `prometheus`를 `ERROR`로 설정한다. metrics를 null로 설정한다. | 수치 자리에 "—"를 표시한다. |
 | 호스트 파일이 오래됨 | `host`를 `STALE`로 설정한다. | 노란 배지에 "n분 전"을 표시한다. |
-| 호스트 파일이 없거나 깨짐 | `host`를 `ERROR`로 설정한다. 서비스 노드와 포트 노드를 만들지 않는다. | 빨간 배지를 표시한다. |
+| 호스트 파일이 없거나 깨짐 | `host`를 `ERROR`로 설정한다. 호스트 노드, 서비스 노드, 포트 노드를 만들지 않는다. | 빨간 배지를 표시한다. 위쪽 바의 호스트 수치 자리에 "—"를 표시한다. |
 | API 실패 | — | 마지막 그래프를 유지한다. "연결 끊김 · n초 전 데이터"를 표시한다. |
+
+Prometheus 값이 `NaN`이거나 무한대이면, 앱은 그 값을 null로 설정한다.
 
 ## 7. 배포
 
@@ -369,10 +377,11 @@
 |---|---|
 | compose 프로젝트 이름 | `homeview` |
 | 배포 작업 디렉터리 | 러너 작업 디렉터리. compose 프로젝트 이름으로 구분한다. |
-| 네트워크 | `homeview_internal` (프록시, 앱), `monitoring_monitoring` (external, 앱만) |
+| 네트워크 | `homeview_internal` (프록시, 앱), `svc_homeview` (external. 이 저장소의 서비스 중 앱만 연결한다. Prometheus도 연결되어 있다.) |
 | 포트 | `${HOMEVIEW_BIND_IP}:3001:8080`. CD는 저장소 시크릿 `HOMEVIEW_BIND_IP`에서 tailnet IP를 받는다. 공개 저장소에 IP를 쓰지 않는다. |
 | 마운트 | `/var/lib/homeview:/data:ro`. 앱은 `/data/host.json`을 읽는다. |
 | 메모리 제한 | 앱 `512m`, 프록시 `64m` |
+| 앱 설정 | `homeview.docker-url` `http://proxy:2375`, `homeview.prometheus-url` `http://prometheus:9090`, `homeview.host-file` `/data/host.json`, `homeview.source-timeout` `3s`, `homeview.host-stale-after` `90s`, `homeview.cache-ttl` `5s` |
 
 앱은 호스트 파일이 아니라 디렉터리를 마운트한다. 수집기는 `mv`로 파일을 교체한다. 파일 하나만 마운트하면, 컨테이너는 교체 전 파일을 계속 읽는다.
 
@@ -411,10 +420,11 @@
 | 대상 | 방식 | 검증 항목 |
 |---|---|---|
 | `TopologyAssembler` | 순수 단위 테스트 | 그룹, 엣지, docker-proxy 포트 연결, 노출 범위, 미확인 포트, 출처 부분 실패 |
-| `DockerSource`, `MetricsSource` | MockWebServer. fixture는 홈서버에서 받은 실제 JSON이다. | 파싱, 3초 타임아웃 |
+| `DockerSource`, `MetricsSource` | MockWebServer. fixture는 홈서버에서 받은 실제 JSON이다. fixture의 tailnet IP는 `100.64.0.10`, `fd7a:115c:a1e0::10`으로 바꾼다. 컨테이너 목록 fixture는 앱이 읽는 필드만 남긴다. Prometheus fixture의 라벨은 `name`만 남긴다. 다른 서비스의 이름, Id, 커밋 SHA, 경로, 내부 IP는 가짜 값으로 바꾼다. inspect fixture는 `Id`, `Name`, `State.Status`, `State.StartedAt`만 남긴다. | 파싱, 제한 시간 |
+| `TopologyService` | 가짜 출처와 바꿀 수 있는 `Clock` | 5초 캐시, 출처별 제한 시간, 출처 부분 실패 |
 | `HostSource` | 임시 디렉터리 | 정상, 파일 없음, 깨진 JSON, STALE |
-| `TopologyController` | `@WebMvcTest` 슬라이스 | 응답 형태, 5초 캐시 |
-| 수집기 | `shellcheck`, 홈서버에서 1회 실행 | 문법, 출력 형식 |
+| `TopologyController` | `@WebMvcTest` 슬라이스 | 응답 형태 |
+| 수집기 | CI의 `shellcheck`(`koalaman/shellcheck:v0.11.0`), 홈서버에서 1회 실행 | 문법, 출력 형식 |
 | 화면 | Vitest, Testing Library | 응답 변환, 배지, 배너, 상세 패널, 선택 강조, API 실패 시 마지막 그래프 유지 |
 | 섹션 배치 함수 | Vitest 순수 단위 테스트 | 섹션 순서, 4열 줄바꿈, 빈 섹션 제외, 같은 입력에 같은 좌표 |
 
